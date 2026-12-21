@@ -31,4 +31,10 @@ describe("CryptoService", () => {
   it("throws a clear error when the key is missing/wrong size", () => {
     expect(() => make("").encrypt("x")).toThrow(/ENCRYPTION_KEY/);
   });
+  it("requires the complete authentication tag and canonical encoding", () => {
+    const [iv, tag, data] = svc.encrypt("test").split(".");
+    const partial = Buffer.from(tag, "base64").subarray(0, 12).toString("base64");
+    expect(() => svc.decrypt([iv, partial, data].join("."))).toThrow("Malformed ciphertext");
+    expect(() => svc.decrypt([iv, tag, data + " "].join("."))).toThrow("Malformed ciphertext");
+  });
 });

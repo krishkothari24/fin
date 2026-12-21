@@ -1,6 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  trialFilters,
+  stopTrialSelection,
+  validTrialId,
+  validSelection,
+  reviewLabel,
+  verifySessionAccounts,
+  type TrialHandoff,
+} from "../local/plaid-trial";
+import { investmentLink, type TrialLinkKind } from "@fin/shared";
+import {
   AccountBase,
   Configuration,
   CountryCode,
@@ -16,6 +26,8 @@ import {
   TransactionsSyncResponse,
 } from "plaid";
 
+export const bankHistoryDays = 730;
+
 /**
  * Thin wrapper over the Plaid Node SDK. Only knows how to talk to Plaid — it has
  * no database or business logic (that lives in ItemsService). One place to
@@ -25,15 +37,25 @@ import {
 export class PlaidService {
   private readonly client: PlaidApi;
   private readonly clientName = "fin-dashboard";
+  private readonly redirectUri?: string;
   private readonly webhookUrl?: string;
+  readonly trial: boolean;
+  private readonly trialUser?: string;
 
   constructor(config: ConfigService) {
+    this.trial = config.get("FIN_LOCAL_TRIAL") === "guided";
+    this.trialUser = config.get<string>("FIN_TRIAL_USER_ID");
     const env = (config.get<string>("PLAID_ENV") ?? "sandbox") as keyof typeof PlaidEnvironments;
+    this.redirectUri = config.get<string>("PLAID_REDIRECT_URI") || undefined;
     this.webhookUrl = config.get<string>("PLAID_WEBHOOK_URL") || undefined;
     this.client = new PlaidApi(
       new Configuration({
         basePath: PlaidEnvironments[env],
         baseOptions: {
+          timeout: 30000,
+          // No forwarding client secrets to redirects or ambient HTTP proxies.
+          maxRedirects: 0,
+          ...(config.get("FIN_LOCAL_DIR") ? { proxy: false } : {}),
           headers: {
             "PLAID-CLIENT-ID": config.get<string>("PLAID_CLIENT_ID") ?? "",
             "PLAID-SECRET": config.get<string>("PLAID_SECRET") ?? "",
@@ -48,32 +70,86 @@ export class PlaidService {
    * Transactions is required; Investments and Liabilities are requested via
    * `required_if_supported_products` so institutions that support them grant the
    * extra data (holdings, loan/card detail), while depository-only banks still
-   * link. Recurring transactions are derived from Transactions — no extra product.
+   * link. The private trial restricts each token to just one selected product.
    */
-  async createLinkToken(userId: string) {
+  async createLinkToken(userId: string, brokerage = false, kind?: TrialLinkKind) {
+    if (
+      this.trial !== !!kind ||
+      (kind && (!Object.hasOwn(trialFilters, kind) || investmentLink(kind) !== brokerage))
+    )
+      throw Error("Missing or inconsistent trial account selection.");
     const res = await this.client.linkTokenCreate({
-      user: { client_user_id: userId },
+      user: { client_user_id: this.trialUser ?? userId },
       client_name: this.clientName,
-      products: [Products.Transactions],
-      required_if_supported_products: [Products.Investments, Products.Liabilities],
+      transactions: brokerage ? undefined : { days_requested: bankHistoryDays },
+      account_filters: kind ? trialFilters[kind] : undefined,
+      products: brokerage ? [Products.Investments] : [Products.Transactions],
+      required_if_supported_products:
+        brokerage || this.trial ? undefined : [Products.Investments, Products.Liabilities],
       country_codes: [CountryCode.Us],
       language: "en",
       webhook: this.webhookUrl,
+      redirect_uri: this.redirectUri,
     });
     return { linkToken: res.data.link_token, expiration: res.data.expiration };
   }
 
-  /** Re-auth (update mode): pass an existing access_token, omit products. */
-  async createUpdateLinkToken(userId: string, accessToken: string) {
+  /** Reuse the Item. Only an explicit account change requests Plaid's picker. */
+  async createUpdateLinkToken(userId: string, accessToken: string, selection?: TrialLinkKind) {
+    if (selection && (!this.trial || !Object.hasOwn(trialFilters, selection)))
+      throw Error("Invalid account selection mode.");
     const res = await this.client.linkTokenCreate({
-      user: { client_user_id: userId },
+      user: { client_user_id: this.trialUser ?? userId },
       client_name: this.clientName,
       country_codes: [CountryCode.Us],
       language: "en",
       access_token: accessToken,
+      ...(selection
+        ? {
+            update: { account_selection_enabled: true },
+            account_filters: trialFilters[selection],
+          }
+        : {}),
       webhook: this.webhookUrl,
+      redirect_uri: this.redirectUri,
     });
     return { linkToken: res.data.link_token, expiration: res.data.expiration };
+  }
+
+  async getTrialSelection(handoff: TrialHandoff, publicToken: string) {
+    if (
+      !this.trial ||
+      handoff.accountIds?.length !== 0 ||
+      !handoff.linkToken.startsWith("link-production-") ||
+      !publicToken.startsWith("public-production-")
+    )
+      stopTrialSelection("mismatch");
+    // This read has no access token. Never return the raw session or SDK
+    // errors to the browser, logs or a job. Ambiguous sessions fail closed.
+    const result = await this.client
+      .linkTokenGet({ link_token: handoff.linkToken }, { timeout: 5000 })
+      .catch(() => undefined);
+    const data = result?.data;
+    if (!data || !data.link_sessions?.length) stopTrialSelection("missing");
+    if (data.link_token !== handoff.linkToken || data.link_sessions.length !== 1)
+      stopTrialSelection("mismatch");
+    const items = data.link_sessions[0]?.results?.item_add_results;
+    if (!Array.isArray(items) || items.length === 0) stopTrialSelection("missing");
+    const first = items[0];
+    const institutionId = first?.institution?.institution_id;
+    if (
+      items.length !== 1 ||
+      first?.public_token !== publicToken ||
+      !validTrialId(institutionId) ||
+      (handoff.institutionId !== undefined && handoff.institutionId !== institutionId)
+    )
+      stopTrialSelection("mismatch");
+    const accountIds = verifySessionAccounts(handoff.kind, first.accounts);
+    return {
+      accountIds,
+      institutionId,
+      reviewLabels: accountIds.length > 1 ? first.accounts.map(reviewLabel) : undefined,
+    };
   }
 
   async exchangePublicToken(publicToken: string) {
@@ -94,12 +170,16 @@ export class PlaidService {
     return res.data.institution.name ?? null;
   }
 
-  async getAccounts(accessToken: string): Promise<AccountBase[]> {
-    const res = await this.client.accountsGet({ access_token: accessToken });
+  async getAccounts(accessToken: string, timeoutMs?: number): Promise<AccountBase[]> {
+    const res = await this.client.accountsGet(
+      { access_token: accessToken },
+      timeoutMs === undefined ? undefined : { timeout: timeoutMs },
+    );
     return res.data.accounts;
   }
 
   async getBalances(accessToken: string): Promise<AccountBase[]> {
+    if (this.trial) throw Error("Real-time balance requests are disabled in the trial.");
     const res = await this.client.accountsBalanceGet({ access_token: accessToken });
     return res.data.accounts;
   }
@@ -115,10 +195,13 @@ export class PlaidService {
   async transactionsSync(
     accessToken: string,
     cursor?: string,
+    accountId?: string,
   ): Promise<TransactionsSyncResponse> {
+    if (this.trial && !accountId) throw Error("Missing trial account.");
     const res = await this.client.transactionsSync({
       access_token: accessToken,
       cursor,
+      ...(accountId ? { options: { account_id: accountId } } : {}),
       count: 500,
     });
     return res.data;
@@ -128,8 +211,15 @@ export class PlaidService {
    * Current holdings for an item: `/investments/holdings/get` returns the
    * accounts, the positions (holdings), and the securities they reference.
    */
-  async investmentsHoldings(accessToken: string): Promise<InvestmentsHoldingsGetResponse> {
-    const res = await this.client.investmentsHoldingsGet({ access_token: accessToken });
+  async investmentsHoldings(
+    accessToken: string,
+    accountIds?: string[],
+  ): Promise<InvestmentsHoldingsGetResponse> {
+    if (this.trial) this.requireInvestmentIds(accountIds);
+    const res = await this.client.investmentsHoldingsGet({
+      access_token: accessToken,
+      ...(accountIds ? { options: { account_ids: accountIds } } : {}),
+    });
     return res.data;
   }
 
@@ -144,14 +234,25 @@ export class PlaidService {
     endDate: string,
     offset: number,
     count = 500,
+    accountIds?: string[],
   ): Promise<InvestmentsTransactionsGetResponse> {
-    const res = await this.client.investmentsTransactionsGet({
+    if (this.trial) this.requireInvestmentIds(accountIds);
+    const request = {
       access_token: accessToken,
       start_date: startDate,
       end_date: endDate,
-      options: { offset, count },
-    });
+      options: { offset, count, ...(accountIds ? { account_ids: accountIds } : {}) },
+    };
+    // Older Plaid teams can wait up to two minutes for the first history
+    // response. Allow for this on the worker without blocking the Link tab.
+    const res = this.trial
+      ? await this.client.investmentsTransactionsGet(request, { timeout: 130_000 })
+      : await this.client.investmentsTransactionsGet(request);
     return res.data;
+  }
+
+  private requireInvestmentIds(ids?: string[]) {
+    if (!ids || !validSelection(ids)) throw Error("Missing trial investment accounts or invalid selection.");
   }
 
   /**
@@ -160,6 +261,7 @@ export class PlaidService {
    * minimum payment).
    */
   async liabilities(accessToken: string): Promise<LiabilitiesGetResponse> {
+    if (this.trial) throw Error("Liabilities are disabled in the trial.");
     const res = await this.client.liabilitiesGet({ access_token: accessToken });
     return res.data;
   }
@@ -170,6 +272,7 @@ export class PlaidService {
    * Transactions product, so it only works once transactions have been synced.
    */
   async transactionsRecurring(accessToken: string): Promise<TransactionsRecurringGetResponse> {
+    if (this.trial) throw Error("Recurring Transactions is disabled in the trial.");
     const res = await this.client.transactionsRecurringGet({
       access_token: accessToken,
       options: { include_personal_finance_category: true },
@@ -179,7 +282,7 @@ export class PlaidService {
 
   /** Fetch the public key Plaid signed a webhook JWT with (verified in WebhookVerificationService). */
   async getWebhookVerificationKey(keyId: string): Promise<JWKPublicKey> {
-    const res = await this.client.webhookVerificationKeyGet({ key_id: keyId });
+    const res = await this.client.webhookVerificationKeyGet({ key_id: keyId }, { timeout: 5000 });
     return res.data.key;
   }
 

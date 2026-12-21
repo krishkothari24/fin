@@ -4,7 +4,7 @@ import type { ManualAssetDto, ManualAssetKind } from "@fin/shared";
 import { useManualAssets } from "@/lib/queries";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
-import { useToast } from "@/providers/toast-provider";
+import { useToast } from "@/hooks/use-toast";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import {
@@ -89,7 +89,6 @@ export function ManualAssetsRoute() {
             title="Assets"
             items={data.assets}
             emptyText="No manual assets yet."
-            currency={currency}
             confirmingId={confirmingId}
             onEdit={(item) => setDialog({ key: item.id, kind: item.kind, item })}
             onConfirmDelete={setConfirmingId}
@@ -101,7 +100,6 @@ export function ManualAssetsRoute() {
             title="Liabilities"
             items={data.liabilities}
             emptyText="No manual liabilities yet."
-            currency={currency}
             confirmingId={confirmingId}
             onEdit={(item) => setDialog({ key: item.id, kind: item.kind, item })}
             onConfirmDelete={setConfirmingId}
@@ -113,7 +111,12 @@ export function ManualAssetsRoute() {
       )}
 
       {dialog && (
-        <ManualAssetDialog key={dialog.key} initialKind={dialog.kind} item={dialog.item} onClose={() => setDialog(null)} />
+        <ManualAssetDialog
+          key={dialog.key}
+          initialKind={dialog.kind}
+          item={dialog.item}
+          onClose={() => setDialog(null)}
+        />
       )}
     </div>
   );
@@ -123,7 +126,6 @@ function Section({
   title,
   items,
   emptyText,
-  currency,
   confirmingId,
   onEdit,
   onConfirmDelete,
@@ -134,7 +136,6 @@ function Section({
   title: string;
   items: ManualAssetDto[];
   emptyText: string;
-  currency: string;
   confirmingId: string | null;
   onEdit: (item: ManualAssetDto) => void;
   onConfirmDelete: (id: string) => void;
@@ -144,7 +145,9 @@ function Section({
 }) {
   return (
     <div>
-      <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-text-muted">{title}</h2>
+      <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+        {title}
+      </h2>
       {items.length === 0 ? (
         <div className="rounded-[14px] border border-border-subtle bg-surface px-6 py-8 text-center">
           <p className="text-[13px] text-text-faint">{emptyText}</p>
@@ -168,7 +171,7 @@ function Section({
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="tabular-nums text-[14px] font-semibold text-text-primary">
-                    {formatMoney(item.currentValue, item.currency ?? currency)}
+                    {formatMoney(item.currentValue, item.currency)}
                   </div>
                   <div className="flex items-center gap-3">
                     <button
@@ -231,7 +234,9 @@ function ManualAssetDialog({
   const isEdit = !!item;
   const [kind, setKind] = useState<ManualAssetKind>(item?.kind ?? initialKind);
   const [name, setName] = useState(item?.name ?? "");
-  const [category, setCategory] = useState(item?.category ?? (kind === "asset" ? ASSET_CATEGORIES[0] : LIABILITY_CATEGORIES[0]));
+  const [category, setCategory] = useState(
+    item?.category ?? (kind === "asset" ? ASSET_CATEGORIES[0] : LIABILITY_CATEGORIES[0]),
+  );
   const [currentValue, setCurrentValue] = useState(item?.currentValue ?? "");
   const [notes, setNotes] = useState(item?.notes ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -241,7 +246,13 @@ function ManualAssetDialog({
   const categories = kind === "asset" ? ASSET_CATEGORIES : LIABILITY_CATEGORIES;
 
   const saveMutation = useMutation({
-    mutationFn: (values: { name: string; kind: ManualAssetKind; category: string; currentValue: string; notes?: string }) =>
+    mutationFn: (values: {
+      name: string;
+      kind: ManualAssetKind;
+      category: string;
+      currentValue: string;
+      notes?: string;
+    }) =>
       isEdit
         ? api.patch<ManualAssetDto>(`/manual-assets/${item.id}`, values)
         : api.post<ManualAssetDto>("/manual-assets", values),
@@ -261,7 +272,13 @@ function ManualAssetDialog({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const result = manualAssetFormSchema.safeParse({ name, kind, category, currentValue, notes: notes || undefined });
+    const result = manualAssetFormSchema.safeParse({
+      name,
+      kind,
+      category,
+      currentValue,
+      notes: notes || undefined,
+    });
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of result.error.issues) fieldErrors[String(issue.path[0])] = issue.message;

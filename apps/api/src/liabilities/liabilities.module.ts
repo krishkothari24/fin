@@ -14,6 +14,6 @@ import { LiabilitiesSyncService } from "./liabilities-sync.service";
   imports: [PlaidModule],
   controllers: [LiabilitiesController],
   providers: [LiabilitiesService, LiabilitiesSyncService],
-  exports: [LiabilitiesSyncService],
+  exports: [LiabilitiesService, LiabilitiesSyncService],
 })
 export class LiabilitiesModule {}

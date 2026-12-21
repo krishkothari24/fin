@@ -6,6 +6,7 @@ import { BudgetsService } from "./budgets.service";
 @Module({
   imports: [AggregationsModule],
   controllers: [BudgetsController],
+  exports: [BudgetsService],
   providers: [BudgetsService],
 })
 export class BudgetsModule {}

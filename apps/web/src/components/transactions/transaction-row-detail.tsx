@@ -1,18 +1,22 @@
+import { Link } from "react-router";
+import { useAccounts } from "@/lib/queries";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PLAID_PRIMARY_CATEGORIES } from "@fin/shared";
 import type { TransactionDto } from "@fin/shared";
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import { useToast } from "@/providers/toast-provider";
+import { useToast } from "@/hooks/use-toast";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { splitFormSchema } from "@/lib/schemas/split";
 import { categoryLabel } from "@/lib/schemas/budget";
 
 function invalidateTransactionQueries(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["alerts"] });
   queryClient.invalidateQueries({ queryKey: ["transactions"] });
-  queryClient.invalidateQueries({ queryKey: ["spending"] });
+  for (const key of ["spending", "cash-flow", "review", "budgets", "recurring"])
+    queryClient.invalidateQueries({ queryKey: [key] });
 }
 
 /** Inline edit panel rendered below a transaction row: note, tags, category override, split entry point. */
@@ -20,20 +24,38 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
   const [note, setNote] = useState(tx.note ?? "");
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>(tx.tags);
-  const [categoryOverride, setCategoryOverride] = useState(tx.category.primary ?? "");
+  const [categoryOverride, setCategoryOverride] = useState(tx.categoryOverride ?? "");
+  const [useMerchantRule, setUseMerchantRule] = useState(false);
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
+  const { data: accounts } = useAccounts();
+  const invalidSplits =
+    tx.splits.length > 0 &&
+    tx.splits.reduce((sum, line) => sum + Math.round(Number(line.amount) * 10000), 0) !==
+      Math.round(Number(tx.amount) * 10000);
+  const imported = accounts?.find((a) => a.id === tx.accountId)?.source === "import";
+  const remove = useMutation({
+    mutationFn: () => api.delete("/imports/" + tx.accountId + "/transactions/" + tx.id),
+    onSuccess: () => {
+      onClose();
+      queryClient.invalidateQueries();
+      showToast("Entry removed.");
+    },
+  });
   const saveMutation = useMutation({
     mutationFn: () =>
       api.patch(`/transactions/${tx.id}`, {
         note: note || null,
-        categoryOverride: categoryOverride || null,
+        ...(useMerchantRule || categoryOverride !== (tx.categoryOverride ?? "")
+          ? { categoryOverride: categoryOverride || null, useMerchantRule }
+          : {}),
         tags,
       }),
     onSuccess: () => {
-      showToast("Saved.");
+      showToast(useMerchantRule ? "Merchant rule saved." : "Saved.");
+      if (useMerchantRule) queryClient.invalidateQueries({ queryKey: ["merchant-rules"] });
       invalidateTransactionQueries(queryClient);
       onClose();
     },
@@ -47,6 +69,49 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
 
   return (
     <div className="border-b border-white/[0.03] bg-white/[0.015] px-5 py-4 last:border-b-0">
+      <div className="row mb-3">
+        <Link
+          className="text-link"
+          to="/ask"
+          state={{
+            question:
+              'Tell me about "' +
+              (tx.merchantName ?? tx.name) +
+              '" on ' +
+              (tx.authorizedDate ?? tx.date) +
+              (tx.purchaseTime ? " at " + tx.purchaseTime : ""),
+          }}
+        >
+          Ask about this purchase →
+        </Link>
+        {imported && (
+          <button
+            className="text-danger"
+            onClick={() => {
+              if (
+                window.confirm("Remove this transaction and its edits? Your account balance stays unchanged.")
+              )
+                remove.mutate();
+            }}
+          >
+            Remove entry
+          </button>
+        )}
+      </div>
+      {tx.authorizedDate && tx.authorizedDate !== tx.date && (
+        <p className="muted mb-3">
+          Authorized {tx.authorizedDate}
+          {tx.purchaseTime ? " at " + tx.purchaseTime : ""} · {tx.pending ? "Pending" : "Posted " + tx.date}
+        </p>
+      )}
+      {invalidSplits && (
+        <p className="mb-3 text-alert">
+          The amount has changed. Reports count the full transaction until you fix or clear the split.
+        </p>
+      )}
+      {(remove.error || saveMutation.error) && (
+        <p className="text-danger">{remove.error?.message ?? saveMutation.error?.message}</p>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Note">
           <textarea
@@ -58,8 +123,25 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
         </FormField>
 
         <FormField label="Category">
-          <select className="input" value={categoryOverride} onChange={(e) => setCategoryOverride(e.target.value)}>
-            <option value="">Uncategorized</option>
+          <select
+            className="input"
+            value={categoryOverride}
+            onChange={(e) => {
+              setCategoryOverride(e.target.value);
+              setUseMerchantRule(false);
+            }}
+          >
+            <option value="">
+              Automatic
+              {tx.ruleCategory
+                ? " · " + categoryLabel(tx.ruleCategory) + " rule"
+                : !tx.categoryOverride
+                  ? " · " + categoryLabel(tx.category.primary ?? "Uncategorized")
+                  : ""}
+            </option>
+            {tx.category.primary && !PLAID_PRIMARY_CATEGORIES.some((c) => c === tx.category.primary) && (
+              <option value={tx.category.primary}>{categoryLabel(tx.category.primary)}</option>
+            )}
             {PLAID_PRIMARY_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {categoryLabel(c)}
@@ -69,6 +151,26 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
         </FormField>
       </div>
 
+      {categoryOverride && PLAID_PRIMARY_CATEGORIES.some((c) => c === categoryOverride) && (
+        <div className="mt-4 rounded-lg border bg-bg/40 p-3 text-[13px]">
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={useMerchantRule}
+              onChange={(e) => setUseMerchantRule(e.target.checked)}
+            />
+            <span className="min-w-0 break-words">
+              Apply to past and future entries for “{tx.merchantName ?? tx.name}” on{" "}
+              {accounts?.find((a) => a.id === tx.accountId)?.name ?? "this account"}
+            </span>
+          </label>
+          <p className="muted mt-1 ml-5">
+            Matches the exact merchant name. Other manual edits and split categories stay in place. Manage
+            rules in Transactions.
+          </p>
+        </div>
+      )}
       <div className="mt-4">
         <span className="text-[13px] font-medium text-text-secondary">Tags</span>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -147,10 +249,10 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
   const [error, setError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const currency = tx.currency ?? "USD";
+  const currency = tx.currency;
 
   const remaining = Number(
-    (Number(tx.amount) - lines.reduce((s, l) => s + (Number(l.amount) || 0), 0)).toFixed(2),
+    (Number(tx.amount) - lines.reduce((s, l) => s + (Number(l.amount) || 0), 0)).toFixed(4),
   );
 
   const setSplitsMutation = useMutation({
@@ -191,7 +293,9 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
       return;
     }
     if (remaining !== 0) {
-      setError(`Amounts must sum to ${formatMoney(tx.amount, currency)} (${remaining > 0 ? "under" : "over"} by ${formatMoney(Math.abs(remaining), currency)}).`);
+      setError(
+        `Amounts must sum to ${formatMoney(tx.amount, currency)} (${remaining > 0 ? "under" : "over"} by ${formatMoney(Math.abs(remaining), currency)}).`,
+      );
       return;
     }
     setError(null);
@@ -220,7 +324,17 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
               value={line.category}
               onChange={(e) => updateLine(i, { category: e.target.value })}
             >
-              <option value="">Uncategorized</option>
+              <option value="">
+                Automatic
+                {tx.ruleCategory
+                  ? " · " + categoryLabel(tx.ruleCategory) + " rule"
+                  : !tx.categoryOverride
+                    ? " · " + categoryLabel(tx.category.primary ?? "Uncategorized")
+                    : ""}
+              </option>
+              {tx.category.primary && !PLAID_PRIMARY_CATEGORIES.some((c) => c === tx.category.primary) && (
+                <option value={tx.category.primary}>{categoryLabel(tx.category.primary)}</option>
+              )}
               {PLAID_PRIMARY_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {categoryLabel(c)}

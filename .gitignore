@@ -26,3 +26,13 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# Private local Postgres data, passwords, and optional Ollama runtime
+.fin-local/
+playwright-report/
+test-results/
+.fin-recovery-*/
+*.finbackup
+
+# Optional per-checkout PostgreSQL binaries
+.fin-tools/

@@ -11,7 +11,7 @@ export interface AccountRecord {
   subtype: string | null;
   currentBalance: number | null;
   availableBalance: number | null;
-  currency: string;
+  currency: string | null;
 }
 
 /**
@@ -30,6 +30,6 @@ export function mapPlaidAccount(itemId: string, a: AccountBase | InvestmentAccou
     subtype: a.subtype ? String(a.subtype) : null,
     currentBalance: a.balances.current ?? null,
     availableBalance: a.balances.available ?? null,
-    currency: a.balances.iso_currency_code ?? "USD",
+    currency: a.balances.iso_currency_code ?? a.balances.unofficial_currency_code ?? null,
   };
 }

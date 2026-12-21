@@ -1,6 +1,9 @@
+import { transactionReports, type TransactionReport } from "@fin/shared";
 import { Transform, Type } from "class-transformer";
 import {
   IsBoolean,
+  IsIn,
+  MaxLength,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +15,9 @@ import {
 
 /** Query params for GET /transactions. All optional; sensible defaults applied. */
 export class ListTransactionsQuery {
+  @IsOptional() @IsIn(transactionReports) report?: TransactionReport;
+  @IsOptional() @IsString() @MaxLength(1000) merchant?: string;
+
   /** Inclusive lower bound, YYYY-MM-DD. */
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "startDate must be YYYY-MM-DD" })
@@ -26,6 +32,8 @@ export class ListTransactionsQuery {
   @IsUUID()
   accountId?: string;
 
+  @IsOptional() @IsUUID() id?: string;
+
   /** Filter by Plaid primary category (pfc_primary). */
   @IsOptional()
   @IsString()
@@ -34,6 +42,7 @@ export class ListTransactionsQuery {
   /** Substring match on name / merchant name (case-insensitive). */
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   search?: string;
 
   @IsOptional()

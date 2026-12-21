@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { createHash, timingSafeEqual } from "crypto";
 import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 import { JWKPublicKey } from "plaid";
@@ -16,7 +16,7 @@ import { PlaidService } from "../plaid/plaid.service";
 @Injectable()
 export class WebhookVerificationService {
   private readonly logger = new Logger(WebhookVerificationService.name);
-  private readonly keyCache = new Map<string, JWKPublicKey>();
+  private readonly keyCache = new Map<string, { key: JWKPublicKey; validUntil: number }>();
 
   constructor(private readonly plaid: PlaidService) {}
 
@@ -26,7 +26,12 @@ export class WebhookVerificationService {
     let kid: string;
     try {
       const header = decodeProtectedHeader(verificationHeader);
-      if (header.alg !== "ES256" || !header.kid) return false;
+      if (
+        header.alg !== "ES256" ||
+        typeof header.kid !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,128}$/.test(header.kid)
+      )
+        return false;
       kid = header.kid;
     } catch {
       return false;
@@ -45,22 +50,37 @@ export class WebhookVerificationService {
       if (typeof claimed !== "string") return false;
       const actual = createHash("sha256").update(rawBody).digest("hex");
       return safeEqual(claimed, actual);
-    } catch (err) {
-      this.logger.warn(`webhook JWT verification failed: ${String(err)}`);
+    } catch {
+      this.logger.warn("Webhook signature or freshness check failed.");
       return false;
     }
   }
 
   private async getKey(kid: string): Promise<JWKPublicKey | null> {
     const cached = this.keyCache.get(kid);
-    if (cached) return cached;
+    if (cached && cached.validUntil > Date.now()) return cached.key;
+    this.keyCache.delete(kid);
     try {
       const key = await this.plaid.getWebhookVerificationKey(kid);
-      this.keyCache.set(kid, key);
+      const expiry = key.expired_at == null ? Infinity : key.expired_at * 1000;
+      if (
+        key.alg !== "ES256" ||
+        key.kid !== kid ||
+        key.kty !== "EC" ||
+        key.crv !== "P-256" ||
+        key.use !== "sig" ||
+        !(expiry > Date.now())
+      )
+        return null;
+      // Periodically re-check revocation and bound memory across key rotations.
+      if (this.keyCache.size >= 32) this.keyCache.clear();
+      this.keyCache.set(kid, { key, validUntil: Math.min(expiry, Date.now() + 5 * 60000) });
       return key;
     } catch (err) {
-      this.logger.warn(`could not fetch webhook verification key ${kid}: ${String(err)}`);
-      return null;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 400 || status === 404) return null;
+      // A service outage must be retryable, not acknowledged as processed.
+      throw new ServiceUnavailableException("Could not verify webhook signing key.");
     }
   }
 }

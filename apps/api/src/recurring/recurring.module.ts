@@ -14,6 +14,6 @@ import { RecurringSyncService } from "./recurring-sync.service";
   imports: [PlaidModule],
   controllers: [RecurringController],
   providers: [RecurringService, RecurringSyncService],
-  exports: [RecurringSyncService],
+  exports: [RecurringService, RecurringSyncService],
 })
 export class RecurringModule {}

@@ -14,8 +14,8 @@ export function OnboardingRoute() {
           Connect your first account
         </h1>
         <p className="mt-2 text-[13.5px] font-medium text-text-secondary">
-          Link a bank, credit card, or investment account to see your net worth, spending, and
-          cash flow in one place.
+          Link a bank, credit card, or investment account to see your net worth, spending, and cash flow in
+          one place.
         </p>
         <ul className="mt-5 flex flex-col gap-2 text-left text-[13px] font-medium text-text-secondary">
           <li>• Read-only — we never move money or place trades</li>
@@ -26,12 +26,15 @@ export function OnboardingRoute() {
       <button
         type="button"
         disabled={starting || connecting}
-        onClick={connect}
+        onClick={() => connect()}
         className="rounded-[10px] bg-accent px-5 py-2.5 text-[13.5px] font-semibold text-bg hover:bg-accent-hover disabled:opacity-60"
       >
         {connecting ? "Connecting…" : starting ? "Preparing…" : "Connect an account"}
       </button>
-      <Link to="/manual-assets" className="text-[12.5px] font-medium text-text-muted hover:text-text-secondary">
+      <Link
+        to="/manual-assets"
+        className="text-[12.5px] font-medium text-text-muted hover:text-text-secondary"
+      >
         Or track assets & liabilities manually, without connecting a bank →
       </Link>
     </div>

@@ -1,89 +1,151 @@
-import { useMemo, useState } from "react";
-import { useSpending } from "@/lib/queries";
-import { formatMoney } from "@/lib/format";
-
-const RANGES = [
-  { label: "Last 7 days", days: 7 },
-  { label: "Last 30 days", days: 30 },
-  { label: "Last 90 days", days: 90 },
-];
-
-function rangeToDates(days: number) {
-  const end = new Date();
-  const start = new Date();
-  start.setDate(end.getDate() - days);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { startDate: iso(start), endDate: iso(end) };
-}
+import { useState } from "react";
+import { Link } from "react-router";
+import { ArrowUpRight } from "lucide-react";
+import { useReview, useSpending } from "@/lib/queries";
+import { currentDay, money, monthName } from "@/lib/format";
+import { categoryLabel } from "@/lib/schemas/budget";
+import { MonthPicker } from "@/components/month-picker";
+import { useMonth } from "@/hooks/use-month";
+import { palette } from "@/lib/palette";
 
 export function SpendingRoute() {
-  const [days, setDays] = useState(30);
-  const { startDate, endDate } = useMemo(() => rangeToDates(days), [days]);
-  const { data, isLoading } = useSpending(startDate, endDate);
-
-  const categories = data ?? [];
-  const total = categories.reduce((sum, c) => sum + Number(c.amount), 0);
-  const max = categories.length ? Number(categories[0].amount) : 0;
-
+  const { month, select } = useMonth();
+  const [days, setDays] = useState(0);
+  const { data: r, isError } = useReview(month);
+  const through = currentDay();
+  const since = new Date(Date.parse(through) - (Math.max(1, days) - 1) * 86400000).toISOString().slice(0, 10);
+  const rolling = useSpending(since, through, !!days);
+  const cats = days ? (rolling.data ?? []).map((c) => ({ ...c, previous: "0" })) : (r?.categories ?? []);
+  const total = days ? cats.reduce((v, c) => v + Number(c.amount), 0) : Number(r?.current.outflow ?? 0);
+  const max = Math.max(...cats.map((c) => Number(c.amount)), 1);
+  const range = days ? "start=" + since + "&end=" + through : "start=" + r?.start + "&end=" + r?.end;
+  const previous = !!r?.hasPrevious && !days;
   return (
-    <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[18px] flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Spending</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">Where your money is going, by category.</p>
-        </div>
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          className="rounded-lg border border-white/[0.08] bg-surface px-3 py-2.5 text-[13px] text-text-primary outline-none"
-        >
-          {RANGES.map((r) => (
-            <option key={r.days} value={r.days}>
-              {r.label}
-            </option>
+    <div>
+      <div className="heading">
+        <h1>Spending</h1>
+        <div className="segmented max-w-full overflow-auto">
+          {[0, 7, 30, 90].map((n) => (
+            <button key={n} aria-pressed={n === days} onClick={() => setDays(n)}>
+              {n ? (
+                <>
+                  <span className="max-[370px]:hidden">Last </span>
+                  {n} days
+                </>
+              ) : (
+                "Monthly"
+              )}
+            </button>
           ))}
-        </select>
-      </div>
-
-      <div className="rounded-[14px] border border-border-subtle bg-surface px-6 py-6">
-        <div className="mb-5 flex items-baseline justify-between">
-          <div className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-            Total spending
-          </div>
-          <div className="tabular-nums text-[22px] font-bold text-text-primary">{formatMoney(total, "USD")}</div>
         </div>
-
-        {isLoading ? (
-          <div className="flex flex-col gap-4">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-[34px] animate-pulse rounded-md bg-white/[0.03]" />
-            ))}
-          </div>
-        ) : categories.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-text-faint">No spending in this range.</p>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {categories.map((cat) => {
-              const pct = max > 0 ? Math.round((Number(cat.amount) / max) * 100) : 0;
-              const share = total > 0 ? Math.round((Number(cat.amount) / total) * 100) : 0;
-              return (
-                <div key={cat.category}>
-                  <div className="mb-1.5 flex justify-between text-[13px]">
-                    <span className="font-medium text-text-secondary-strong">{cat.category}</span>
-                    <span className="tabular-nums text-text-muted">
-                      <span className="font-semibold text-text-primary">{formatMoney(cat.amount, "USD")}</span>
-                      {"  "}· {share}%
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/5">
-                    <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
+      {!days && (
+        <div className="row mb-5 flex-wrap">
+          <MonthPicker month={month} select={select} />
+          {previous && (
+            <span className="muted">
+              Compared with {monthName(r.prevStart.slice(0, 7), true)} 1–{+r.prevEnd.slice(8)}
+            </span>
+          )}
+        </div>
+      )}
+      {(days ? rolling.isError : isError) ? (
+        <p role="alert">Couldn’t load spending. Please try again.</p>
+      ) : (
+        <div className={days ? "" : "grid items-start gap-4 xl:grid-cols-[1.3fr_1fr]"}>
+          <section className="panel p-5 sm:p-6">
+            <div className="muted">Net spending after refunds</div>
+            <div className="mt-1 text-3xl font-semibold tracking-tight">{money(total)}</div>
+            <div className="mt-5 divide-y">
+              {cats.map((c, i) => {
+                const delta = Number(c.amount) - Number(c.previous);
+                return (
+                  <Link
+                    key={c.category}
+                    to={
+                      "/transactions?report=expense&category=" + encodeURIComponent(c.category) + "&" + range
+                    }
+                    className="block py-3.5 hover:text-accent"
+                  >
+                    <div className="row mb-2">
+                      <span className="font-medium">{categoryLabel(c.category)}</span>
+                      <div className="flex items-center gap-4">
+                        {previous && (
+                          <span
+                            className={
+                              "text-xs " +
+                              (delta > 0 ? "text-danger" : delta < 0 ? "text-success" : "text-text-muted")
+                            }
+                          >
+                            {delta > 0 ? "+" : ""}
+                            {money(delta)}
+                          </span>
+                        )}
+                        <span className="min-w-20 text-right font-medium">{money(c.amount)}</span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 rounded bg-white/5">
+                      <div
+                        className="h-full rounded"
+                        style={{
+                          background: palette[i % palette.length],
+                          width: (Math.max(0, Number(c.amount)) / max) * 100 + "%",
+                        }}
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+            {!cats.length && <p className="muted">No posted spending in this period.</p>}
+            <p className="muted mt-3">
+              Posted USD expenses include splits and category edits. Marked transfers and credit card payments
+              are excluded.
+            </p>
+          </section>
+          {!days && (
+            <div className="grid gap-4">
+              <section className="panel p-5">
+                <div className="panel-title">
+                  <h2>Top merchants</h2>
+                  <Link className="text-link" to={"/transactions?report=expense&" + range}>
+                    All spending <ArrowUpRight size={14} />
+                  </Link>
+                </div>
+                {!r?.merchants.length && <p className="muted">No merchants yet.</p>}
+                <div className="divide-y">
+                  {r?.merchants.map((m) => (
+                    <Link
+                      key={m.name}
+                      className="row py-3 hover:text-accent"
+                      to={"/transactions?report=expense&merchant=" + encodeURIComponent(m.name) + "&" + range}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{m.name}</span>
+                        <span className="muted">
+                          {m.count} transaction{m.count === 1 ? "" : "s"}
+                        </span>
+                      </span>
+                      {money(m.amount)}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+              <section className="panel p-5">
+                <h2>Excluded activity</h2>
+                <div className="row mt-3">
+                  <span>Marked transfers and payments</span>
+                  {r?.excludedTransfers}
+                </div>
+                <div className="row mt-2">
+                  <span>Other or unknown currencies</span>
+                  {r?.excludedCurrency}
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,8 +1,17 @@
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsNumberString, IsOptional, IsString, MaxLength, ValidateNested } from "class-validator";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  Matches,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from "class-validator";
 
 class SplitLineDto {
-  @IsNumberString()
+  @Matches(/^-?\d{1,15}(?:\.\d{1,4})?$/)
   amount!: string;
 
   @IsOptional()

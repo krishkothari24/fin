@@ -15,6 +15,12 @@ export function initErrorReporter(opts: { dsn?: string; environment: string }): 
     environment: opts.environment,
     // We capture exceptions explicitly (see the exception filter); no perf tracing.
     tracesSampleRate: 0,
+    sendDefaultPii: false,
+    beforeSend(event) {
+      delete event.request;
+      delete event.breadcrumbs;
+      return event;
+    },
   });
   enabled = true;
   logLine("info", "sentry: error monitoring enabled", { environment: opts.environment });

@@ -3,6 +3,8 @@ import { IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min } from "class-va
 
 /** Query params for GET /investments/transactions. All optional. */
 export class ListInvestmentTransactionsQuery {
+  @IsOptional() @Matches(/^[A-Za-z0-9.-]{1,16}$/) ticker?: string;
+  @IsOptional() @IsUUID() id?: string;
   /** Inclusive lower bound, YYYY-MM-DD. */
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "startDate must be YYYY-MM-DD" })

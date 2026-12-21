@@ -1,17 +1,22 @@
-import { supabase } from "./supabase";
+import { isLocal, localSession } from "./local";
+import { hostedAuth } from "./supabase";
 import { ApiRequestError, type ApiError } from "./api-error";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
+const BASE_URL = isLocal ? "/api" : import.meta.env.VITE_API_BASE_URL || "/api";
 
 /** Dispatched whenever a request 401s so the auth layer can redirect to sign-in. */
 export const UNAUTHORIZED_EVENT = "fin:unauthorized";
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  const token = isLocal
+    ? localSession()?.token
+    : (await (await hostedAuth()).getSession()).data.session?.access_token;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...init,
+    ...(isLocal
+      ? ({ redirect: "error", mode: "same-origin", credentials: "omit", cache: "no-store" } as const)
+      : {}),
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -19,7 +24,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   });
 
-  if (res.status === 401) {
+  // An in-flight request from a locked trial cannot sign out a later unlock.
+  if (res.status === 401 && (!isLocal || localSession()?.token === token)) {
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
   }
 
@@ -35,8 +41,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     );
   }
 
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 function buildQuery(params?: Record<string, string | number | boolean | undefined>) {

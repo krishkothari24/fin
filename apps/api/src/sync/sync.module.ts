@@ -7,6 +7,7 @@ import { PlaidWebhookController } from "./plaid-webhook.controller";
 import { QueueService } from "./queue.service";
 import { SnapshotService } from "./snapshot.service";
 import { SyncService } from "./sync.service";
+import { TrialHistoryService } from "./trial-history.service";
 import { WebhookVerificationService } from "./webhook-verification.service";
 
 /**
@@ -17,7 +18,7 @@ import { WebhookVerificationService } from "./webhook-verification.service";
 @Module({
   imports: [PlaidModule, InvestmentsModule, LiabilitiesModule, RecurringModule],
   controllers: [PlaidWebhookController],
-  providers: [SyncService, QueueService, WebhookVerificationService, SnapshotService],
+  providers: [SyncService, QueueService, WebhookVerificationService, SnapshotService, TrialHistoryService],
   exports: [SyncService, QueueService, SnapshotService],
 })
 export class SyncModule {}

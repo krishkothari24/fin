@@ -7,6 +7,7 @@ export interface TransactionRecord {
   amount: string; // Plaid sign: positive = money OUT. Kept as string for Decimal precision.
   currency: string | null;
   date: Date;
+  purchaseTime: string | null;
   authorizedDate: Date | null;
   name: string;
   merchantName: string | null;
@@ -33,6 +34,7 @@ export function mapPlaidTransaction(accountId: string, t: Transaction): Transact
     amount: t.amount.toString(),
     currency: t.iso_currency_code ?? t.unofficial_currency_code ?? null,
     date: plaidDate(t.date),
+    purchaseTime: (t.authorized_datetime ?? t.datetime)?.slice(11, 16) ?? null,
     authorizedDate: t.authorized_date ? plaidDate(t.authorized_date) : null,
     name: t.name,
     merchantName: t.merchant_name ?? null,

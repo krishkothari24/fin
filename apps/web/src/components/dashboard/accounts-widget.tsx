@@ -1,81 +1,76 @@
 import { Link } from "react-router";
+import { ArrowUpRight, Landmark, CreditCard, ChartNoAxesCombined, Wallet } from "lucide-react";
 import { useAccounts, useDashboardConfig } from "@/lib/queries";
-import { formatMoney, initials } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { EmptyRow, WidgetCard, WidgetEyebrow } from "./widget-card";
-
-const MAX_TILES = 8;
+import { formatMoney } from "@/lib/format";
 
 export function AccountsWidget() {
-  const { data: accounts, isLoading } = useAccounts();
+  const { data } = useAccounts();
   const { data: config } = useDashboardConfig();
-
-  if (isLoading) {
-    return (
-      <>
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-[104px] animate-pulse rounded-[14px] bg-surface" />
-        ))}
-      </>
-    );
-  }
-
-  const hidden = new Set(config?.hiddenAccountIds ?? []);
-  const visible = (accounts ?? []).filter((a) => !hidden.has(a.id));
-
-  if (visible.length === 0) {
-    return (
-      <WidgetCard>
-        <div className="mb-3.5 flex items-center justify-between">
-          <WidgetEyebrow>Accounts</WidgetEyebrow>
-          <Link to="/accounts" className="text-[12px] font-semibold text-accent hover:text-accent-hover">
-            View all
-          </Link>
-        </div>
-        <EmptyRow>No accounts to show.</EmptyRow>
-      </WidgetCard>
-    );
-  }
-
-  const shown = visible.slice(0, MAX_TILES);
-  const remaining = visible.length - shown.length;
-
+  const rows = (data ?? []).filter((a) => !config?.hiddenAccountIds.includes(a.id) && !a.isHidden);
   return (
-    <>
-      {shown.map((acc) => (
-        <WidgetCard key={acc.id} className="py-4">
-          <div className="flex min-w-0 items-center gap-[9px]">
-            <span
-              className={cn(
-                "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[7px] text-[9.5px] font-bold text-bg",
-                acc.type === "credit" || acc.type === "loan"
-                  ? "bg-danger"
-                  : acc.type === "investment"
-                    ? "bg-accent"
-                    : "bg-success",
-              )}
+    <section className="panel h-full p-5">
+      <div className="panel-title">
+        <h2>Accounts</h2>
+        <Link className="text-link" to="/accounts">
+          View all <ArrowUpRight size={14} />
+        </Link>
+      </div>
+      <div className="divide-y">
+        {rows.slice(0, 6).map((a) => {
+          const debt = a.type === "credit" || a.type === "loan";
+          const Icon = debt
+            ? CreditCard
+            : a.type === "investment"
+              ? ChartNoAxesCombined
+              : a.subtype === "savings"
+                ? Wallet
+                : Landmark;
+          return (
+            <Link
+              key={a.id}
+              to={a.type === "investment" ? "/investments?account=" + a.id : "/transactions?account=" + a.id}
+              className="row group py-[10px]"
             >
-              {initials(acc.name)}
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[12.5px] font-semibold text-text-primary">{acc.name}</div>
-              <div className="text-[10.5px] text-text-faint">•••• {acc.mask ?? "----"}</div>
-            </div>
-          </div>
-          <div className="tabular-nums mt-3 text-[19px] font-bold tracking-[-0.01em] text-text-primary">
-            {formatMoney(acc.currentBalance ?? "0", acc.currency ?? "USD")}
-          </div>
-        </WidgetCard>
-      ))}
-      {remaining > 0 && (
-        <Link
-          to="/accounts"
-          className="flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-[14px] border border-dashed border-border-subtle text-[12.5px] font-semibold text-accent hover:bg-surface"
-        >
-          <span>+{remaining} more</span>
-          <span className="text-[11px] font-medium text-text-faint">View all accounts →</span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={
+                    "grid size-[32px] shrink-0 place-items-center rounded-[10px] " +
+                    (debt
+                      ? "bg-[#faa96918] text-[#f2b476]"
+                      : a.type === "investment"
+                        ? "bg-violet-400/10 text-violet-300"
+                        : "bg-accent/10 text-accent")
+                  }
+                >
+                  <Icon size={16} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[12.5px] font-medium group-hover:text-accent">{a.name}</div>
+                  <div className="truncate text-[11px] text-text-muted">
+                    {a.institutionName}
+                    {a.mask && " •• " + a.mask}
+                  </div>
+                </div>
+              </div>
+              <span className="shrink-0 font-medium">
+                {a.currentBalance == null
+                  ? "—"
+                  : formatMoney((debt ? -1 : 1) * Number(a.currentBalance), a.currency)}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+      {!rows.length && (
+        <Link className="text-link" to="/import">
+          Add an account
         </Link>
       )}
-    </>
+      {rows.length > 6 && (
+        <Link className="text-link" to="/accounts">
+          +{rows.length - 6} more
+        </Link>
+      )}
+    </section>
   );
 }

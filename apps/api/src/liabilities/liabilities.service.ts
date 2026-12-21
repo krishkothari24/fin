@@ -18,13 +18,13 @@ export class LiabilitiesService {
 
     let totalDebt = new Prisma.Decimal(0);
     let minimumPaymentDue = new Prisma.Decimal(0);
-    let currency = "USD";
+    const currency = "USD";
     for (const l of rows) {
+      if (l.account.currency !== currency) continue;
       if (l.account.currentBalance != null) totalDebt = totalDebt.plus(l.account.currentBalance);
       if (l.minimumPaymentAmount != null) {
         minimumPaymentDue = minimumPaymentDue.plus(l.minimumPaymentAmount);
       }
-      if (l.account.currency) currency = l.account.currency;
     }
 
     return {

@@ -1,31 +1,13 @@
 /**
- * Live end-to-end check for Phase 6 Row-Level Security, extended in Phase 13
- * for the `app_runtime` role (the API's own runtime identity once DATABASE_URL
- * is cut over — see migration `20260722000000_phase13_force_rls_app_runtime`).
- *
- * Seeds two users (A, B) directly, then proves:
- *   - the OWNER connection (what the API uses today) still sees everything —
- *     RLS does not break the app (no FORCE on the owner),
- *   - a direct `authenticated` session for user B sees ONLY user B's rows across
- *     accounts / transactions / items (cross-tenant reads are blocked at the DB),
- *   - the encrypted access-token column is not selectable via that path,
- *   - the webhook_events system table is invisible to `authenticated`,
- *   - Phase 13: `app_runtime` with NO `app.user_id` set sees ZERO rows on a
- *     FORCE-RLS table — deny by default, the actual point of the change,
- *   - `app_runtime` scoped to user A sees only A's account, and an UPDATE aimed
- *     at B's account (while scoped to A) silently affects zero rows rather than
- *     leaking a cross-user write,
- *   - `app_runtime` can read the encrypted token column (unlike `authenticated`
- *     — the API needs it) once correctly scoped to the owning user.
- *
- * Run: pnpm --filter @fin/api e2e:rls   (dev-shell sandbox must be disabled)
+ * Exercise browser-role and API-role row isolation with two temporary users.
+ * Run via pnpm test:local or against an isolated staging database with
+ * pnpm --filter @fin/api e2e:rls. No workers or API services are started.
  */
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
-import { PrismaClient } from "@prisma/client";
-import { randomUUID } from "crypto";
-import { AppModule } from "../src/app.module";
+import { existsSync } from "node:fs";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { PrismaService } from "../src/prisma/prisma.service";
+import { PrismaOwnerService } from "../src/prisma/prisma-owner.service";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
@@ -35,14 +17,13 @@ function assert(cond: unknown, msg: string): asserts cond {
 async function asAuthenticated<T>(
   direct: PrismaClient,
   userId: string,
-  fn: (tx: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">) => Promise<T>,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return direct.$transaction(async (tx) => {
     // auth.uid() reads the JWT `sub` from this GUC; set it before switching role.
-    await tx.$executeRawUnsafe(
-      `SELECT set_config('request.jwt.claims', '{"sub":"${userId}","role":"authenticated"}', true)`,
-    );
-    await tx.$executeRawUnsafe(`SET LOCAL ROLE authenticated`);
+    const claims = JSON.stringify({ sub: userId, role: "authenticated" });
+    await tx.$executeRaw`SELECT set_config('request.jwt.claims', ${claims}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE authenticated`;
     return fn(tx);
   });
 }
@@ -55,34 +36,36 @@ async function asAuthenticated<T>(
 async function asAppRuntime<T>(
   direct: PrismaClient,
   userId: string | undefined,
-  fn: (tx: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">) => Promise<T>,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return direct.$transaction(async (tx) => {
     if (userId) {
-      await tx.$executeRawUnsafe(`SELECT set_config('app.user_id', '${userId}', true)`);
+      await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
     }
-    await tx.$executeRawUnsafe(`SET LOCAL ROLE app_runtime`);
+    await tx.$executeRaw`SET LOCAL ROLE app_runtime`;
     return fn(tx);
   });
 }
 
 async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, { logger: ["error", "warn"] });
-  const prisma = app.get(PrismaService); // OWNER role, via the pooled app connection
-  // A session connection for role-switching (SET ROLE needs a real session).
-  const direct = new PrismaClient({
-    datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
-  });
-
+  if (process.env.NODE_ENV !== "test" && existsSync(".env")) process.loadEnvFile();
+  assert(
+    process.env.NODE_ENV !== "production" && process.env.PLAID_ENV !== "production",
+    "Run fixture tests only against a disposable test or staging database",
+  );
+  assert(process.env.DIRECT_URL && process.env.DATABASE_URL, "Both database URLs are required");
+  const direct = new PrismaOwnerService();
+  const runtime = new PrismaService();
   const userA = randomUUID();
   const userB = randomUUID();
   const tag = randomUUID().slice(0, 8);
 
   try {
+    assert(await runtime.isRuntimeIsolated(), "Expected an isolated runtime with safe browser grants");
     console.log("1) seed two users, each with item -> account -> txn -> snapshot -> config…");
     for (const uid of [userA, userB]) {
-      await prisma.profile.create({ data: { id: uid, email: `${uid}@rls.test` } });
-      const item = await prisma.plaidItem.create({
+      await direct.profile.create({ data: { id: uid, email: `${uid}@rls.test` } });
+      const item = await direct.plaidItem.create({
         data: {
           userId: uid,
           plaidItemId: `it_${tag}_${uid}`,
@@ -90,7 +73,7 @@ async function main() {
           institutionName: "Test Bank",
         },
       });
-      const acct = await prisma.account.create({
+      const acct = await direct.account.create({
         data: {
           itemId: item.id,
           plaidAccountId: `ac_${tag}_${uid}`,
@@ -99,7 +82,7 @@ async function main() {
           currentBalance: "100.00",
         },
       });
-      await prisma.transaction.create({
+      await direct.transaction.create({
         data: {
           accountId: acct.id,
           plaidTransactionId: `tx_${tag}_${uid}`,
@@ -108,14 +91,15 @@ async function main() {
           name: "Coffee",
         },
       });
-      await prisma.balanceSnapshot.create({
+      await direct.balanceSnapshot.createMany({
+        skipDuplicates: true,
         data: { accountId: acct.id, date: new Date("2026-07-01T00:00:00.000Z"), current: "100.00" },
       });
-      await prisma.dashboardConfig.create({ data: { userId: uid, config: {} } });
+      await direct.dashboardConfig.create({ data: { userId: uid, config: {} } });
     }
 
-    console.log("2) OWNER (API role) sees both users -> app unaffected by RLS…");
-    const ownerCount = await prisma.account.count({
+    console.log("2) Migration owner sees both users -> app unaffected by RLS…");
+    const ownerCount = await direct.account.count({
       where: { plaidAccountId: { in: [`ac_${tag}_${userA}`, `ac_${tag}_${userB}`] } },
     });
     assert(ownerCount === 2, `owner should see both accounts, saw ${ownerCount}`);
@@ -204,7 +188,7 @@ async function main() {
       ),
     );
     assert(updateResult === 0, `update scoped to A must affect 0 of B's rows, affected ${updateResult}`);
-    const bAccountUnchanged = await prisma.account.findFirst({
+    const bAccountUnchanged = await direct.account.findFirst({
       where: { plaidAccountId: `ac_${tag}_${userB}` },
       select: { name: true },
     });
@@ -220,13 +204,13 @@ async function main() {
     assert(tokenReadable.length === 1, "app_runtime as A must be able to read its own item's token column");
     console.log("   token column readable when correctly scoped ✓");
 
-    console.log("\n✅ Phase 6+13 RLS isolation E2E passed");
+    console.log("\nVerified Supabase and API row-level isolation.");
   } finally {
-    await prisma.profile
-      .deleteMany({ where: { id: { in: [userA, userB] } } })
-      .catch(() => undefined); // cascades to items/accounts/txns/snapshots/config
-    await direct.$disconnect().catch(() => undefined);
-    await app.close();
+    try {
+      await direct.profile.deleteMany({ where: { id: { in: [userA, userB] } } });
+    } finally {
+      await Promise.all([direct.$disconnect(), runtime.onModuleDestroy()]);
+    }
   }
 }
 

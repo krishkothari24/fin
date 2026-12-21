@@ -13,9 +13,20 @@
  *     controller is enough, since the guard's @Public() check runs at the
  *     controller-class level and none of these controllers override it per-method
  *
- * Run: pnpm --filter @fin/api e2e:hardening   (dev-shell sandbox must be disabled)
+ * Run with pnpm --filter @fin/api e2e:hardening. No database or keys needed.
  */
 import "reflect-metadata";
+// This command checks rejected requests and liveness without opening any
+// external connection or invoking existing sync jobs.
+for (const key of Object.keys(process.env)) {
+  if (
+    /^(DATABASE_URL|DIRECT_URL|FIN_LOCAL_|PLAID_|SUPABASE_|ENCRYPTION_KEY|OLLAMA_|SENTRY_|CORS_ORIGINS|TRUST_PROXY)/.test(
+      key,
+    )
+  )
+    delete process.env[key];
+}
+process.env.NODE_ENV = "test";
 // Tighten the rate-limit budget so 429 is reached quickly and deterministically.
 // Set before the app boots so ConfigModule picks it up.
 process.env.RATE_LIMIT_LIMIT = "8";
@@ -31,7 +42,7 @@ function assert(cond: unknown, msg: string): asserts cond {
 async function main() {
   const app = await NestFactory.create(AppModule, { rawBody: true, logger: ["error", "warn"] });
   applyHardening(app);
-  await app.listen(0);
+  await app.listen(0, "127.0.0.1");
   const base = (await app.getUrl()).replace("[::1]", "127.0.0.1") + "/api";
 
   try {
@@ -59,11 +70,14 @@ async function main() {
     // One representative route per controller — a new controller added without
     // @UseGuards used to need an explicit annotation; now the global guard
     // default-denies unless the controller opts out with @Public().
-    const guardedRoutes: Array<{ method: "GET" | "POST"; path: string }> = [
+    const guardedRoutes: Array<{ method: "GET" | "POST" | "PUT" | "DELETE"; path: string }> = [
       { method: "GET", path: "/items" },
       { method: "POST", path: "/plaid/link-token" },
       { method: "GET", path: "/accounts" },
+      { method: "GET", path: "/accounts/history-coverage" },
       { method: "GET", path: "/transactions" },
+      { method: "GET", path: "/transactions/transfer-review" },
+      { method: "PUT", path: "/transactions/transfer-candidates" },
       { method: "GET", path: "/aggregations/net-worth" },
       { method: "GET", path: "/dashboard/config" },
       { method: "GET", path: "/investments/holdings" },
@@ -72,13 +86,26 @@ async function main() {
       { method: "GET", path: "/manual-assets" },
       { method: "GET", path: "/budgets" },
       { method: "GET", path: "/goals" },
+      { method: "GET", path: "/alerts" },
+      { method: "POST", path: "/advisor" },
+      { method: "GET", path: "/advisor/memory" },
+      { method: "PUT", path: "/advisor/memory" },
+      { method: "GET", path: "/advisor/review" },
+      { method: "GET", path: "/local/ai" },
+      { method: "PUT", path: "/local/ai" },
+      { method: "POST", path: "/local/ai/check" },
+      { method: "DELETE", path: "/local/ai" },
+      { method: "POST", path: "/imports/accounts" },
+      { method: "POST", path: "/local/lock" },
+      { method: "POST", path: "/local/link" },
+      { method: "POST", path: "/local/backup" },
     ];
     for (const { method, path } of guardedRoutes) {
       const res = await fetch(`${base}${path}`, { method });
       assert(res.status === 401, `${method} ${path} should 401 with no token, got ${res.status}`);
       await res.arrayBuffer(); // drain
     }
-    console.log(`   ${guardedRoutes.length} controllers all 401 without a token ✓`);
+    console.log(`   ${guardedRoutes.length} routes all 401 without a token ✓`);
 
     console.log("2c) the @Public() allow-list stays reachable without a token…");
     const publicHealth = await fetch(`${base}/health`);

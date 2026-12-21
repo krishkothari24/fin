@@ -43,7 +43,8 @@ export function LiabilitiesWidget() {
                 {li.isOverdue && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-alert" />}
                 <div>
                   <div className="text-[13px] font-medium text-text-primary">
-                    {li.accountName} <span className="font-normal text-text-faint">•••• {li.mask ?? "----"}</span>
+                    {li.accountName}{" "}
+                    <span className="font-normal text-text-faint">•••• {li.mask ?? "----"}</span>
                   </div>
                   <div className={`mt-0.5 text-[11px] ${li.isOverdue ? "text-alert" : "text-text-faint"}`}>
                     {li.nextPaymentDueDate
@@ -55,7 +56,7 @@ export function LiabilitiesWidget() {
                 </div>
               </div>
               <div className="tabular-nums shrink-0 text-[13px] font-semibold text-text-primary">
-                {formatMoney(li.currentBalance ?? "0", li.currency ?? currency)}
+                {li.currentBalance === null ? "—" : formatMoney(li.currentBalance, li.currency)}
               </div>
             </div>
           ))}

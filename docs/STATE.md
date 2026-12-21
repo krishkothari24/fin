@@ -1,5 +1,7 @@
 # fin-dashboard — Technical State of the Application
 
+**Current implementation** is in [§28](#28-local-first-finance-and-investment-tools) and the [runbook](DEPLOYMENT.md). Earlier sections are a historical record.
+
 _Snapshot as of 2026-07-22 · Phases 1–13 complete (Phase 13 = go-live hardening: auth guard, prod
 secrets, CSP, RLS backstop) · security → [SECURITY.md](./SECURITY.md)_
 
@@ -1547,3 +1549,31 @@ silently ignored.
   `sync: false` var (previously commented out / deferred).
 - Full git-history secret scan confirmed clean — no `.env` or credential has ever been committed,
   at any point, in this repo's history.
+
+## 28. Local-first finance and investment tools
+
+December 2026. The local launcher creates isolated roles, applies the normal migrations, seeds one fictional profile and serves the Vite build and Nest API on loopback. `docs/SECURITY.md` describes password protection and tested encrypted recovery. No credentials from a hosted deployment are required locally.
+
+- `apps/api/src/aggregations/ledger.ts` defines a shared SQL ledger for monthly comparisons, category, cash flow, budget, chat and drill-down totals. Posted activity uses New York calendar periods. Refunds, splits, category overrides, marked transfers, account visibility and currency have consistent treatment.
+- `apps/api/src/imports` accepts transactions, balance history, positions and activity through a preview and confirmation protocol. The same parser backs manual entry, CSV and editing prices or tax lots. Only accounts created for manual tracking can use it. Investment symbols from imports are private to a profile.
+- `apps/api/src/investments/portfolio.ts` computes allocations and contribution-only simulations, screens taxable loss lots, checks same-symbol acquisitions across accounts and estimates current-year FIFO on known trades. `docs/IMPORTS.md` documents assumptions and data quality limits.
+- `apps/api/src/advisor` interprets questions locally, applies a fixed scope and opens the scoped database transaction after planning. Ollama is optional. The API returns deterministic financial answers, evidence links and follow-ups.
+- `PrismaService` composes a normal client, exposes typed getters and uses the same transaction for raw queries. Account-specific merchant rules resolve at read time. Connected balance updates take a same-day snapshot. Global startup checks protect the runtime role and queue. Hosted deployments can initialize brokerage-only Link or bank and card Link, resume OAuth on the registered callback and reconnect an existing item.
+- `pnpm test:local` uses disposable PostgreSQL data, checks tenant isolation with real HTTP sessions and runs Playwright and recovery checks without a hosted account. A second sign-in and Link flow runs the hosted build with a temporary signing key, synthetic providers and the actual queue.
+- The launcher supports foreground and background operation through a checkout-local control socket. On recovery it authenticates the existing database, checks its directory and listener, and refuses to adopt a cluster with other clients.
+- Transaction lookups keep purchase and posting dates separate. A transfer review confirms both sides of unique candidates under locks. The monthly CSV exports the signed register with separate USD income and spending contributions.
+- `apps/api/src/investments/performance.ts` computes period and monthly Modified Dietz estimates from exact closing dates and external funding. The portfolio assistant and Returns view use the same service. The contribution planner accepts excluded tickers and exposes any unassigned amount.
+- The monthly report applies the shared ledger to a trailing cash-flow series and compares account balances on exact dates. The source links use report-specific transaction filters including missing currencies, uncategorized activity, pending activity and transfers. A print stylesheet omits navigation and separates financial activity from account checks.
+- Brokerage refreshes stage the full result, then update the connection version, accounts, securities, holdings and trade history in one transaction. Missing broker units and amounts are nullable. A complete date-range response can mark withdrawn trades inactive and revive them under their original IDs. Unsupported product calls do not replace absent snapshots.
+- `GET /alerts` evaluates per-profile rules for upcoming payments, budget thresholds, low balances and price dates. `PUT /alerts/preferences` accepts a strict set of nullable thresholds. The alert bell and finance assistant share that service. No background notification or email delivery is configured.
+- `pnpm test:ai` signs into Sample data on loopback, verifies source records against on-device responses and closes the test session. It runs separately from the credential-free CI suite.
+- The optional `pnpm local:postgres` toolchain and `pnpm local:upgrade` move older private 14/15 clusters to 16.16 via an encrypted restore and per-table row digests. See [recovery](SECURITY.md#private-database-tools-and-upgrades).
+- The local launcher waits for its own API to bind before testing readiness. If a managed model cannot claim the loopback port or exits, the API falls back to built-in lookups.
+- `pnpm local:connected` accepts opt-in Plaid credentials without a hosted service. Sandbox has its own user. The local Link page runs on a separate origin for a single session. Interactive refresh works without public webhooks. The connected browser test verifies an isolated bank and Roth, session checks, cancellation, restore with linked records, reauthentication and removal using simulated providers.
+- The bank import screen accepts single-account USD OFX and QFX statements. The browser extracts posted transactions, fingerprints their external IDs and drops account headers before the usual preview and confirmation.
+- `Investments → Update prices` validates each ticker across visible imported accounts, shows per-account changes and saves updated prices, balances and snapshots in one transaction. The API rejects a stale preview.
+- Linked items report progress by product. The worker retries pending reads on a bounded schedule. See [the credential guide](CREDENTIALS.md) for connected mode, local refresh and the offline `pnpm hosted:check` preflight.
+- Browser roles lose implicit grants on Fin tables in migration `20261218010000`. The local integration suite exercises the hosted policies under deliberately broad default privileges. See [the role checks](SECURITY.md#supabase-browser-roles).
+- Tax review checks fully exited positions when scanning recent sales. It shows unknown cost history separately, checks same-ticker purchases against each sale date and links to contribution exclusions. See [recent sales](IMPORTS.md#check-a-recent-sale).
+- The personal Profile page and the CLI both create encrypted local archives and verify an isolated restore. The API exposes the latest verification metadata only to personal sessions. `pnpm local:status` queries the private launcher socket.
+- The browser and API share CSV account detection. The browser selects and strips source-account fields before preview. The API refuses mixed accounts when it receives a combined file directly.

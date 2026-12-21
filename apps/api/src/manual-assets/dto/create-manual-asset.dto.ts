@@ -1,5 +1,5 @@
 import { MANUAL_ASSET_CATEGORIES, ManualAssetCategory, ManualAssetKind } from "@fin/shared";
-import { IsIn, IsNumberString, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import { IsIn, Matches, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
 
 const MANUAL_ASSET_KINDS: ManualAssetKind[] = ["asset", "liability"];
 
@@ -16,12 +16,12 @@ export class CreateManualAssetDto {
   @IsIn(MANUAL_ASSET_CATEGORIES)
   category!: ManualAssetCategory;
 
-  @IsNumberString()
+  @Matches(/^\d{1,14}(?:\.\d{1,4})?$/)
   currentValue!: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(10)
+  @Matches(/^[A-Z]{3}$/)
   currency?: string;
 
   @IsOptional()

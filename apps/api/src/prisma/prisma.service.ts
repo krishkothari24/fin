@@ -1,147 +1,128 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, Optional } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { prismaTxContext } from "./prisma-context";
 
 /**
- * Model-delegate property names on the generated client (`Object.keys(new
- * PrismaClient())`). Redefined below so each one transparently follows the
- * active per-request/per-job transaction when one is open.
- */
-const MODEL_KEYS = [
-  "profile",
-  "plaidItem",
-  "account",
-  "transaction",
-  "transactionDetail",
-  "transactionSplit",
-  "balanceSnapshot",
-  "dashboardConfig",
-  "webhookEvent",
-  "security",
-  "holding",
-  "investmentTransaction",
-  "liability",
-  "recurringStream",
-  "manualAsset",
-  "budget",
-  "goal",
-] as const;
-
-/**
- * Prisma client as a Nest provider. Connects lazily on first query, so the app
- * boots even without a reachable database (queries fail only when actually run).
- *
- * Phase 13: once `DATABASE_URL` points at the non-owner `app_runtime` role
- * (see migration `20260722000000_phase13_force_rls_app_runtime`), every table
- * has `FORCE ROW LEVEL SECURITY` — so a query only sees/affects rows belonging
- * to whichever `app.user_id` is set on the current Postgres session. That GUC
- * only lives inside a transaction (`SET LOCAL`), so `withUserContext()` below
- * is how `UserContextInterceptor` establishes it around every HTTP request.
- * Every model-delegate property and the raw/batch query methods are overridden
- * to redirect to that transaction whenever one is open — meaning every
- * existing `this.prisma.x.y(...)` call site across every service works
- * completely unchanged, whether or not a user-scoped transaction happens to be
- * open around it.
- *
- * Deliberately NOT used by the pg-boss background jobs (sync engines,
- * snapshot cron) — those run on PrismaOwnerService instead. They interleave
- * external Plaid API calls with DB writes, and holding one open Postgres
- * transaction for that whole span caused real transaction-timeout and
- * deadlock errors under concurrent syncs; they also aren't driven by
- * arbitrary user-supplied query input the way HTTP controllers are, so
- * forcing RLS onto them buys much less defense-in-depth. See QueueService.
- *
- * With the owner role still configured (local dev, before the deploy cutover),
- * all of this is inert: the owner bypasses RLS regardless, so `withUserContext`
- * just adds a harmless `set_config` call around otherwise-identical queries.
+ * Keep the base client intact. Prisma builds transaction clients from its own
+ * proxy. Patching that proxy makes delegates silently escape the transaction
+ * (and its RLS identity), and raw queries recurse back through the patch.
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
-  constructor() {
-    super();
-    const self = this as unknown as Record<string, unknown>;
-
-    for (const key of MODEL_KEYS) {
-      const base = self[key];
-      Object.defineProperty(this, key, {
-        configurable: true,
-        enumerable: true,
-        get: () => {
-          const tx = prismaTxContext.getStore();
-          return tx ? (tx as unknown as Record<string, unknown>)[key] : base;
-        },
-      });
-    }
-
-    // $transaction / $queryRaw / $executeRaw are overloaded/generic in Prisma's
-    // own types in ways a `class ... extends PrismaClient` override can't match
-    // exactly, so these are monkey-patched as instance properties (still typed
-    // loosely) rather than declared class methods.
-    const baseTransaction = this.$transaction.bind(this);
-    self.$transaction = (arg: unknown, options?: unknown) => {
-      const activeTx = prismaTxContext.getStore();
-      if (activeTx) {
-        // Postgres has no true nested transactions, and the whole point is to
-        // keep every statement on the one connection that has `app.user_id`
-        // set. The batch-array queries were already built from the proxied
-        // model delegates above, so they're already bound to the active
-        // transaction; running them sequentially here keeps the same
-        // atomicity (all on one open transaction) with no protocol mismatch
-        // from mixing a transaction client's queries into the base client's
-        // `$transaction`.
-        if (Array.isArray(arg)) {
-          return (async () => {
-            const results: unknown[] = [];
-            for (const p of arg) results.push(await p);
-            return results;
-          })();
-        }
-        if (typeof arg === "function") {
-          return Promise.resolve((arg as (tx: Prisma.TransactionClient) => unknown)(activeTx));
-        }
-      }
-      return baseTransaction(arg as never, options as never);
-    };
-
-    const baseQueryRaw = this.$queryRaw.bind(this);
-    self.$queryRaw = (query: unknown, ...values: unknown[]) => {
-      const activeTx = prismaTxContext.getStore();
-      return activeTx
-        ? (activeTx.$queryRaw as (...a: unknown[]) => unknown)(query, ...values)
-        : baseQueryRaw(query as never, ...(values as never[]));
-    };
-
-    const baseExecuteRaw = this.$executeRaw.bind(this);
-    self.$executeRaw = (query: unknown, ...values: unknown[]) => {
-      const activeTx = prismaTxContext.getStore();
-      return activeTx
-        ? (activeTx.$executeRaw as (...a: unknown[]) => unknown)(query, ...values)
-        : baseExecuteRaw(query as never, ...(values as never[]));
-    };
+export class PrismaService implements OnModuleDestroy {
+  private readonly client: PrismaClient;
+  constructor(@Optional() config?: ConfigService) {
+    const trial = process.env.FIN_LOCAL_TRIAL === "guided";
+    const url = trial ? config?.getOrThrow<string>("DATABASE_URL") : undefined;
+    if (trial && !url) throw new Error("Missing restricted runtime connection.");
+    this.client = url ? new PrismaClient({ datasourceUrl: url }) : new PrismaClient();
+  }
+  private get db(): Prisma.TransactionClient {
+    return prismaTxContext.getStore() ?? this.client;
   }
 
+  get profile() {
+    return this.db.profile;
+  }
+  get plaidItem() {
+    return this.db.plaidItem;
+  }
+  get account() {
+    return this.db.account;
+  }
+  get merchantRule() {
+    return this.db.merchantRule;
+  }
+  get transaction() {
+    return this.db.transaction;
+  }
+  get transactionDetail() {
+    return this.db.transactionDetail;
+  }
+  get transactionSplit() {
+    return this.db.transactionSplit;
+  }
+  get balanceSnapshot() {
+    return this.db.balanceSnapshot;
+  }
+  get dashboardConfig() {
+    return this.db.dashboardConfig;
+  }
+  get webhookEvent() {
+    return this.db.webhookEvent;
+  }
+  get security() {
+    return this.db.security;
+  }
+  get holding() {
+    return this.db.holding;
+  }
+  get investmentTransaction() {
+    return this.db.investmentTransaction;
+  }
+  get liability() {
+    return this.db.liability;
+  }
+  get recurringStream() {
+    return this.db.recurringStream;
+  }
+  get manualAsset() {
+    return this.db.manualAsset;
+  }
+  get budget() {
+    return this.db.budget;
+  }
+  get goal() {
+    return this.db.goal;
+  }
+
+  $queryRaw<T>(query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]) {
+    return this.db.$queryRaw<T>(query, ...values);
+  }
+  $executeRaw(query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]) {
+    return this.db.$executeRaw(query, ...values);
+  }
+  async $transaction(operations: Prisma.PrismaPromise<unknown>[]) {
+    if (!prismaTxContext.getStore()) return this.client.$transaction(operations);
+    const results = [];
+    for (const op of operations) results.push(await op);
+    return results;
+  }
   async onModuleDestroy() {
-    await this.$disconnect();
+    await this.client.$disconnect();
   }
 
-  /**
-   * Every model-delegate call this app makes goes through `this.prisma.<model>`
-   * (the getters above), so wrapping `fn` here is sufficient to scope the
-   * *entire* call tree beneath it — nested service calls, nested `$transaction`
-   * batches, raw queries — without touching any of that code.
-   *
-   * `timeout` is bumped from Prisma's 5s default: the Plaid-exchange endpoint
-   * makes a few sequential Plaid API calls inside this scope, and a request
-   * this app makes only once per bank connection (not raced against itself the
-   * way background syncs are) is worth a generous margin over a hard 5s cap.
-   */
+  /** Fail closed if a connection pool silently uses an owner role, a
+   * migration is missing, or a required policy is disabled. */
+  async isRuntimeIsolated(): Promise<boolean> {
+    const [row] = await this.client.$queryRaw<Array<{ safe: boolean }>>`
+      SELECT current_user='app_runtime' AND NOT r.rolsuper AND NOT r.rolbypassrls
+        AND (SELECT count(*)=16 FROM pg_class c
+          WHERE c.relnamespace='public'::regnamespace AND c.relrowsecurity AND c.relforcerowsecurity
+            AND row_security_active(c.oid)
+            AND c.relname IN ('profiles','plaid_items','accounts','transactions','transaction_details',
+              'transaction_splits','balance_snapshots','dashboard_configs','holdings','investment_transactions',
+              'liabilities','recurring_streams','manual_assets','budgets','goals','merchant_rules'))
+        AND row_security_active('public.securities'::regclass)
+        AND EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='securities' AND policyname='own_security')
+        AND NOT EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='securities' AND policyname='app_runtime_all')
+        AND NOT EXISTS(SELECT FROM pg_roles browser WHERE browser.rolname IN ('anon','authenticated')
+          AND ((${process.env.FIN_PROCESS_ROLE === "api"} AND EXISTS(SELECT 1 FROM pg_class f WHERE f.relnamespace='public'::regnamespace AND f.relkind='r' AND f.relrowsecurity AND has_any_column_privilege(browser.oid,f.oid,'SELECT')))
+            OR has_column_privilege(browser.oid, 'public.plaid_items', 'access_token_ciphertext', 'SELECT')
+            OR has_column_privilege(browser.oid, 'public.plaid_items', 'transactions_cursor', 'SELECT')
+            OR has_any_column_privilege(browser.oid, 'public.webhook_events', 'SELECT')
+            OR has_table_privilege(browser.oid, 'public.plaid_items', 'INSERT,UPDATE,DELETE,TRUNCATE')))
+        AS safe FROM pg_roles r WHERE r.rolname=current_user`;
+    return row?.safe === true;
+  }
+
   async withUserContext<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-    return this.$transaction(
+    return this.client.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
         return prismaTxContext.run(tx, fn);
       },
-      { timeout: 20_000, maxWait: 10_000 },
-    ) as Promise<T>;
+      { timeout: 20000, maxWait: 10000 },
+    );
   }
 }

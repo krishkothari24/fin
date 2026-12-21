@@ -1,10 +1,4 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-} from "@nestjs/common";
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from "@nestjs/common";
 import { Request, Response } from "express";
 import { captureError } from "./error-reporter";
 import { currentRequest } from "./request-context";
@@ -21,9 +15,8 @@ interface ErrorBody {
 /**
  * The single place every error becomes an HTTP response. Client errors
  * (HttpException — 4xx, thrown deliberately) pass through with their message.
- * Anything else is an unexpected 500: we log the full error + stack server-side
- * and report it to Sentry, but return only a generic message to the caller so
- * we never leak stack traces, SQL, or Prisma internals to clients.
+ * Unexpected errors expose a generic message. Only diagnostic stack frames
+ * and the error class enter logs, without database or provider messages.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -45,30 +38,32 @@ export class AllExceptionsFilter implements ExceptionFilter {
         error: HttpStatus[status] ?? "Error",
         message,
         requestId,
-        path: req.originalUrl,
+        path: req.path,
       });
       return;
     }
 
-    // Unexpected — treat as 500, log everything, surface nothing sensitive.
+    // Unexpected — treat as 500, suppress sensitive provider and database error messages, surface nothing sensitive.
     const err = exception instanceof Error ? exception : new Error(String(exception));
     logLine("error", "unhandled exception", {
       name: err.name,
-      error: err.message,
-      stack: err.stack,
-      path: req.originalUrl,
+      stack: err.stack
+        ?.split("\n")
+        .filter((line) => line.trim().startsWith("at "))
+        .slice(0, 8),
+      path: req.path,
     });
-    captureError(err, {
+    captureError(new Error(err.name), {
       requestId,
       userId: (req as Request & { user?: { id?: string } }).user?.id,
-      path: req.originalUrl,
+      path: req.path,
     });
     this.send(res, {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       error: "Internal Server Error",
       message: "Something went wrong. Please try again.",
       requestId,
-      path: req.originalUrl,
+      path: req.path,
     });
   }
 

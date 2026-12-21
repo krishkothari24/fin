@@ -1,6 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { monthlyReport } from "./monthly-report";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { CashFlowPointDto, CategorySpendDto, NetWorthDto } from "@fin/shared";
+import { ledger } from "./ledger";
+import { monthOf, monthPeriod, today } from "../calendar";
+import { MonthReview, CashFlowPointDto, CategorySpendDto, NetWorthDto } from "@fin/shared";
 import { PrismaService } from "../prisma/prisma.service";
 
 const ASSET_TYPES = ["depository", "investment"];
@@ -10,6 +13,9 @@ const ZERO = new Prisma.Decimal(0);
 interface SeriesRow {
   date: string;
   net_worth: string;
+  assets: string;
+  liabilities: string;
+  accounts: number;
 }
 interface CashFlowRow {
   month: string;
@@ -29,22 +35,22 @@ export class AggregationsService {
   /**
    * Current net worth = assets − liabilities (optionally with a daily series).
    * Includes manual (off-platform) assets/liabilities in the current point. The
-   * historical `series` stays Plaid-accounts-only — manual entries have no daily
+   * historical `series` uses bank and investment snapshots — manual entries have no daily
    * snapshot history, so a change to one only shifts today's point, not the past.
    */
   async netWorth(userId: string, includeSeries: boolean): Promise<NetWorthDto> {
     const [assetsAgg, liabAgg, manualAgg] = await Promise.all([
       this.prisma.account.aggregate({
-        where: { item: { userId }, isHidden: false, type: { in: ASSET_TYPES } },
+        where: { item: { userId }, isHidden: false, currency: "USD", type: { in: ASSET_TYPES } },
         _sum: { currentBalance: true },
       }),
       this.prisma.account.aggregate({
-        where: { item: { userId }, isHidden: false, type: { in: LIABILITY_TYPES } },
+        where: { item: { userId }, isHidden: false, currency: "USD", type: { in: LIABILITY_TYPES } },
         _sum: { currentBalance: true },
       }),
       this.prisma.manualAsset.groupBy({
         by: ["kind"],
-        where: { userId },
+        where: { userId, currency: "USD" },
         _sum: { currentValue: true },
       }),
     ]);
@@ -65,117 +71,115 @@ export class AggregationsService {
     return dto;
   }
 
-  /**
-   * Spending (money out) grouped by category, largest first. Groups by Plaid's
-   * `pfcPrimary` for the common case, then re-buckets the (usually small) subset
-   * of transactions with a user category override — moved out of their original
-   * Plaid bucket and into the override bucket. Splits do not feed this in v1;
-   * a split transaction's total still counts under its own single category.
-   */
   async spendingByCategory(
     userId: string,
-    startDate?: string,
-    endDate?: string,
+    start?: string,
+    end?: string,
+    accountId?: string,
   ): Promise<CategorySpendDto[]> {
-    const baseWhere: Prisma.TransactionWhereInput = {
-      account: { item: { userId }, isHidden: false },
-      pending: false,
-      amount: { gt: 0 },
-      ...this.dateWhere(startDate, endDate),
-    };
-
-    const [rows, overridden] = await Promise.all([
-      this.prisma.transaction.groupBy({
-        by: ["pfcPrimary"],
-        where: baseWhere,
-        _sum: { amount: true },
-      }),
-      this.prisma.transaction.findMany({
-        where: { ...baseWhere, detail: { categoryOverride: { not: null } } },
-        select: { amount: true, pfcPrimary: true, detail: { select: { categoryOverride: true } } },
-      }),
-    ]);
-
-    const totals = new Map<string, Prisma.Decimal>();
-    for (const r of rows) {
-      const key = r.pfcPrimary ?? "UNCATEGORIZED";
-      totals.set(key, (totals.get(key) ?? ZERO).plus(r._sum.amount ?? ZERO));
-    }
-    for (const t of overridden) {
-      const original = t.pfcPrimary ?? "UNCATEGORIZED";
-      const override = t.detail!.categoryOverride!;
-      totals.set(original, (totals.get(original) ?? ZERO).minus(t.amount));
-      totals.set(override, (totals.get(override) ?? ZERO).plus(t.amount));
-    }
-
-    return [...totals.entries()]
-      .filter(([, amount]) => !amount.isZero())
-      .map(([category, amount]) => ({ category, amount: amount.toString() }))
-      .sort((a, b) => new Prisma.Decimal(b.amount).comparedTo(a.amount));
+    return this.prisma.$queryRaw<CategorySpendDto[]>`
+      ${ledger(userId, start, end, accountId)}
+      SELECT category,sum(amount)::text AS amount FROM ledger
+      WHERE kind='expense' GROUP BY category HAVING sum(amount)<>0 ORDER BY sum(amount) DESC`;
   }
 
-  /** Income vs. outflow per calendar month. */
   async cashFlow(
     userId: string,
-    startDate?: string,
-    endDate?: string,
+    start?: string,
+    end?: string,
+    accountId?: string,
   ): Promise<CashFlowPointDto[]> {
-    const start = startDate ?? null;
-    const end = endDate ?? null;
-
     const rows = await this.prisma.$queryRaw<CashFlowRow[]>`
-      SELECT to_char(date_trunc('month', t.date), 'YYYY-MM') AS month,
-             COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END), 0)::text AS income,
-             COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount ELSE 0 END), 0)::text AS outflow
-      FROM transactions t
-      JOIN accounts a ON a.id = t.account_id
-      JOIN plaid_items i ON i.id = a.item_id
-      WHERE i.user_id = ${userId}::uuid
-        AND a.is_hidden = false
-        AND t.pending = false
-        AND (${start}::date IS NULL OR t.date >= ${start}::date)
-        AND (${end}::date IS NULL OR t.date <= ${end}::date)
-      GROUP BY 1
-      ORDER BY 1
-    `;
-
-    return rows.map((r) => ({
-      month: r.month,
-      income: r.income,
-      outflow: r.outflow,
-      net: new Prisma.Decimal(r.income).minus(r.outflow).toString(),
-    }));
+      ${ledger(userId, start, end, accountId)}
+      SELECT to_char(date,'YYYY-MM') AS month,
+        coalesce(sum(-amount) FILTER (WHERE kind='income'),0)::text income,
+        coalesce(sum(amount) FILTER (WHERE kind='expense'),0)::text outflow
+      FROM ledger WHERE kind IN ('income','expense') GROUP BY 1 ORDER BY 1`;
+    return rows.map((row) => ({ ...row, net: new Prisma.Decimal(row.income).minus(row.outflow).toString() }));
   }
 
-  // --- helpers -------------------------------------------------------------
+  async report(userId: string, month = monthOf(today())) {
+    if (month > monthOf(today())) throw new BadRequestException("Choose this month or an earlier month.");
+    const review = await this.review(userId, month);
+    const months = await this.cashFlow(userId, monthOf(review.end, -11) + "-01", review.end);
+    return monthlyReport(this.prisma, userId, review, months);
+  }
 
-  private dateWhere(startDate?: string, endDate?: string): Prisma.TransactionWhereInput {
-    if (!startDate && !endDate) return {};
-    const date: Prisma.DateTimeFilter = {};
-    if (startDate) date.gte = new Date(`${startDate}T00:00:00.000Z`);
-    if (endDate) date.lte = new Date(`${endDate}T00:00:00.000Z`);
-    return { date };
+  async topMerchants(userId: string, start: string, end: string) {
+    return this.prisma.$queryRaw<MonthReview["merchants"]>`
+        ${ledger(userId, start, end)}
+        SELECT merchant AS name, sum(amount)::text amount, count(distinct id)::int count
+        FROM ledger WHERE kind='expense' GROUP BY 1 HAVING sum(amount)>0 ORDER BY sum(amount) DESC LIMIT 8`;
+  }
+  async review(userId: string, month = monthOf(today())): Promise<MonthReview> {
+    const period = monthPeriod(month);
+    const { start, end, prevStart, prevEnd } = period;
+    const empty = (month: string) => ({ month, income: "0", outflow: "0", net: "0" });
+    const [curr, prev, cats, old, merchants, [counts]] = await Promise.all([
+      this.cashFlow(userId, start, end),
+      this.cashFlow(userId, prevStart, prevEnd),
+      this.spendingByCategory(userId, start, end),
+      this.spendingByCategory(userId, prevStart, prevEnd),
+      this.topMerchants(userId, start, end),
+      this.prisma.$queryRaw<Array<{ transfers: number; currency: number }>>`
+        ${ledger(userId, start, end)}
+        SELECT (count(distinct id) FILTER (WHERE kind='transfer'))::int transfers,
+               (count(distinct id) FILTER (WHERE kind='currency'))::int currency FROM ledger`,
+    ]);
+    const current = curr[0] ?? empty(month),
+      previous = prev[0] ?? empty(prevStart.slice(0, 7));
+    const categories = [...new Set([...cats, ...old].map((c) => c.category))].map((category) => ({
+      category,
+      amount: cats.find((c) => c.category === category)?.amount ?? "0",
+      previous: old.find((c) => c.category === category)?.amount ?? "0",
+    }));
+    const income = new Prisma.Decimal(current.income);
+    return {
+      ...period,
+      current,
+      previous,
+      categories,
+      merchants,
+      hasData: !!curr.length,
+      hasPrevious: !!prev.length,
+      savingsRate: income.gt(0)
+        ? new Prisma.Decimal(current.net).div(income).times(100).toDecimalPlaces(1).toNumber()
+        : null,
+      excludedTransfers: counts.transfers,
+      excludedCurrency: counts.currency,
+    };
   }
 
   /**
    * Net-worth-over-time from daily balance_snapshots (assets positive, liabilities
-   * negative). Empty until the Phase 5 snapshot job populates that table.
+   * negative). A cumulative sum of deltas carries each last known balance
+   * forward, even on days with only a subset of accounts reporting.
    */
-  private async netWorthSeries(userId: string): Promise<Array<{ date: string; netWorth: string }>> {
+  private async netWorthSeries(userId: string): Promise<NonNullable<NetWorthDto["series"]>> {
     const rows = await this.prisma.$queryRaw<SeriesRow[]>`
-      SELECT to_char(s.date, 'YYYY-MM-DD') AS date,
-             COALESCE(SUM(
-               CASE WHEN a.type IN ('depository','investment') THEN s.current
-                    WHEN a.type IN ('credit','loan') THEN -s.current
-                    ELSE 0 END
-             ), 0)::text AS net_worth
-      FROM balance_snapshots s
-      JOIN accounts a ON a.id = s.account_id
-      JOIN plaid_items i ON i.id = a.item_id
-      WHERE i.user_id = ${userId}::uuid AND a.is_hidden = false
-      GROUP BY s.date
-      ORDER BY s.date
+      WITH changes AS (
+        SELECT s.date, a.type IN ('credit','loan') AS debt,
+        row_number() over(partition by s.account_id order by s.date)=1 AS first_entry,
+        s.current-coalesce(lag(s.current) over(partition by s.account_id order by s.date),0) delta
+        FROM balance_snapshots s
+        JOIN accounts a ON a.id=s.account_id
+        JOIN plaid_items i ON i.id=a.item_id
+        WHERE i.user_id=${userId}::uuid AND NOT a.is_hidden AND a.currency='USD'
+          AND a.type IN ('credit','loan','investment','depository') AND s.current IS NOT NULL
+      )
+      SELECT to_char(date,'YYYY-MM-DD') AS date,
+        (sum(sum(CASE WHEN debt THEN -delta ELSE delta END)) over w)::text AS net_worth,
+        (sum(sum(CASE WHEN debt THEN 0 ELSE delta END)) over w)::text AS assets,
+        (sum(sum(CASE WHEN debt THEN delta ELSE 0 END)) over w)::text AS liabilities,
+        (sum(count(*) FILTER (WHERE first_entry)) over w)::int AS accounts
+      FROM changes GROUP BY date WINDOW w AS (ORDER BY date) ORDER BY date
     `;
-    return rows.map((r) => ({ date: r.date, netWorth: r.net_worth }));
+    return rows.map((r) => ({
+      date: r.date,
+      netWorth: r.net_worth,
+      assets: r.assets,
+      liabilities: r.liabilities,
+      accounts: r.accounts,
+    }));
   }
 }

@@ -22,6 +22,11 @@ export class PlaidLinkController {
     return this.items.createLinkToken(user.id);
   }
 
+  @Post("investment-link-token")
+  createInvestmentLinkToken(@CurrentUser() user: AuthUser) {
+    return this.items.createLinkToken(user.id, true);
+  }
+
   @Post("exchange")
   exchange(@CurrentUser() user: AuthUser, @Body() dto: ExchangePublicTokenDto) {
     return this.items.exchangeAndStore(user.id, dto.publicToken);

@@ -1,10 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type {
   AccountDto,
+  AlertsResponse,
+  ProductSync,
   NetWorthDto,
   CategorySpendDto,
   CashFlowPointDto,
   TransactionsPage,
+  TransactionReport,
   LiabilitiesResponse,
   DashboardConfig,
   HoldingsResponse,
@@ -17,19 +20,30 @@ import type {
 import { api } from "./api";
 
 export interface ItemSummary {
+  source: string;
   id: string;
   institutionName: string | null;
   status: "good" | "login_required" | "error";
   lastSyncedAt: string | null;
+  progress: ProductSync[];
   accounts: number;
 }
 
-export function useItems() {
+export function useItems(watch = false) {
   return useQuery({
     queryKey: ["items"],
     queryFn: () => api.get<ItemSummary[]>("/items"),
-    refetchInterval: (query) =>
-      query.state.data?.some((item) => item.lastSyncedAt === null) ? 3000 : false,
+    refetchInterval: (query) => {
+      const linked = watch && query.state.data?.filter((item) => item.source === "plaid");
+      if (!linked || !linked.length) return false;
+      return linked.some(
+        (item) =>
+          (item.status === "good" && !item.lastSyncedAt && !item.progress.length) ||
+            item.progress.some((p) => p.state === "syncing" || p.state === "waiting"),
+      )
+        ? 3000
+        : 30_000;
+    },
   });
 }
 
@@ -47,8 +61,9 @@ export function useNetWorth(series = false) {
   });
 }
 
-export function useSpending(startDate?: string, endDate?: string) {
+export function useSpending(startDate?: string, endDate?: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["spending", startDate, endDate],
     queryFn: () => api.get<CategorySpendDto[]>("/aggregations/spending", { startDate, endDate }),
   });
@@ -69,6 +84,9 @@ export function useRecentTransactions(limit = 5) {
 }
 
 export interface TransactionsFilters {
+  report?: TransactionReport;
+  merchant?: string;
+  id?: string;
   search?: string;
   accountId?: string;
   category?: string;
@@ -102,6 +120,8 @@ export function useHoldings() {
 }
 
 export interface InvestmentTransactionsFilters {
+  ticker?: string;
+  id?: string;
   startDate?: string;
   endDate?: string;
   accountId?: string;
@@ -151,4 +171,25 @@ export function useDashboardConfig() {
     queryKey: ["dashboard-config"],
     queryFn: () => api.get<DashboardConfig>("/dashboard/config"),
   });
+}
+
+import type { MonthReview, PortfolioReview } from "@fin/shared";
+export function useReview(month: string) {
+  return useQuery({
+    queryKey: ["review", month],
+    queryFn: () => api.get<MonthReview>("/aggregations/review", { month }),
+  });
+}
+export function usePortfolio(contribution = "0", skipSymbols: string[] = []) {
+  return useQuery({
+    queryKey: ["portfolio", contribution, skipSymbols],
+    queryFn: () =>
+      skipSymbols.length || Number(contribution) > 0
+        ? api.post<PortfolioReview>("/investments/scenario", { contribution, skipSymbols })
+        : api.get<PortfolioReview>("/investments/review"),
+  });
+}
+
+export function useAlerts() {
+  return useQuery({ queryKey: ["alerts"], queryFn: () => api.get<AlertsResponse>("/alerts"), staleTime: 0 });
 }

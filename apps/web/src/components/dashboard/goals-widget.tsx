@@ -4,7 +4,9 @@ import { EmptyRow, WidgetCard, WidgetEyebrow, WidgetSkeletonRows } from "./widge
 
 export function GoalsWidget() {
   const { data: goals, isLoading } = useGoals();
-  const sorted = [...(goals ?? [])].sort((a, b) => b.progressPercent - a.progressPercent).slice(0, 5);
+  const sorted = [...(goals ?? [])]
+    .sort((a, b) => (b.progressPercent ?? -Infinity) - (a.progressPercent ?? -Infinity))
+    .slice(0, 5);
 
   return (
     <WidgetCard span2>
@@ -18,18 +20,22 @@ export function GoalsWidget() {
       ) : (
         <div className="flex flex-col gap-3">
           {sorted.map((g) => {
-            const pct = Math.min(Math.round(g.progressPercent), 100);
-            const complete = g.progressPercent >= 100;
+            const pct = Math.max(0, Math.min(Math.round(g.progressPercent ?? 0), 100));
+            const complete = (g.progressPercent ?? 0) >= 100;
             return (
               <div key={g.id}>
                 <div className="mb-1 flex items-baseline justify-between text-[12.5px]">
                   <span className="font-medium text-text-secondary-strong">{g.name}</span>
                   <span className="tabular-nums text-text-muted">
-                    {formatMoney(g.currentAmount, g.currency)} / {formatMoney(g.targetAmount, g.currency)}
+                    {g.currentAmount === null ? "Unknown" : formatMoney(g.currentAmount, g.currency)} /{" "}
+                    {formatMoney(g.targetAmount, g.currency)}
                   </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
-                  <div className={`h-full rounded-full ${complete ? "bg-success" : "bg-accent"}`} style={{ width: `${pct}%` }} />
+                  <div
+                    className={`h-full rounded-full ${complete ? "bg-success" : "bg-accent"}`}
+                    style={{ width: `${pct}%` }}
+                  />
                 </div>
               </div>
             );

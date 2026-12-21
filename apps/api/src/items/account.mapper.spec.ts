@@ -35,7 +35,7 @@ describe("mapPlaidAccount", () => {
     });
   });
 
-  it("defaults currency and nulls missing optionals", () => {
+  it("preserves unknown currencies and nulls missing optionals", () => {
     const r = mapPlaidAccount(
       "item_1",
       fakeAccount({
@@ -55,6 +55,6 @@ describe("mapPlaidAccount", () => {
     expect(r.mask).toBeNull();
     expect(r.subtype).toBeNull();
     expect(r.currentBalance).toBeNull();
-    expect(r.currency).toBe("USD");
+    expect(r.currency).toBeNull();
   });
 });

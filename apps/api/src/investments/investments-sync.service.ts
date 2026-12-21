@@ -1,248 +1,288 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { InvestmentAccount, Security as PlaidSecurity } from "plaid";
+import type { Prisma } from "@prisma/client";
+import type { InvestmentAccount, InvestmentTransaction, Security } from "plaid";
 import { CryptoService } from "../crypto/crypto.service";
+import { investmentLink } from "@fin/shared";
+import { checkPinnedAccounts, pinnedKind, type PinnedAccount } from "../local/plaid-trial";
 import { mapPlaidAccount } from "../items/account.mapper";
 import { PlaidService } from "../plaid/plaid.service";
 import { PrismaOwnerService } from "../prisma/prisma-owner.service";
-import {
-  mapPlaidHolding,
-  mapPlaidInvestmentTransaction,
-  mapPlaidSecurity,
-} from "./investment.mappers";
+import { mapPlaidHolding, mapPlaidInvestmentTransaction } from "./investment.mappers";
+import { saveActivity, saveSecurities } from "./investment-store";
+import { historyWindow, plusDays, today } from "../calendar";
 
 export interface InvestmentsSyncResult {
   itemId: string;
   securities: number;
   holdings: number;
   investmentTransactions: number;
-  /** Set when investments were skipped (e.g. institution has no investment accounts). */
   skipped?: string;
 }
 
-/** plaid id -> our uuid */
-type IdMap = Map<string, string>;
-
-/** How far back to pull investment transactions on each sync. */
-const INVESTMENT_TXN_WINDOW_DAYS = 730;
-
-/** Plaid error codes where "no investment data" is expected, not a failure. */
+type Snapshot = Awaited<ReturnType<PlaidService["investmentsHoldings"]>>;
+interface History {
+  accounts: Map<string, InvestmentAccount>;
+  securities: Map<string, Security>;
+  activity: InvestmentTransaction[];
+  start: string;
+  end: string;
+}
 const SKIPPABLE_CODES = new Set([
   "PRODUCTS_NOT_SUPPORTED",
   "NO_INVESTMENT_ACCOUNTS",
   "NO_ACCOUNTS",
-  "PRODUCT_NOT_READY", // still initializing — a webhook will re-trigger us
+  "PRODUCT_NOT_READY",
 ]);
+function lookup(map: Map<string, string>, key: string, kind: string) {
+  const id = map.get(key);
+  if (!id) throw Error("Incomplete investment " + kind + " map. Prior snapshot retained.");
+  return id;
+}
 
-/**
- * Pulls Plaid Investments for one Item: current holdings (a snapshot, replaced
- * each run) and investment transactions (date-range paginated, upserted). Both
- * are best-effort per call — an institution without investment accounts is
- * skipped, not failed. Idempotent: holdings are replaced wholesale; investment
- * transactions upsert on their unique Plaid id.
- */
+/** Fetch the entire provider response without holding a database connection.
+ * Only a complete snapshot can displace the previous version. */
 @Injectable()
 export class InvestmentsSyncService {
   private readonly logger = new Logger(InvestmentsSyncService.name);
-
   constructor(
     private readonly prisma: PrismaOwnerService,
     private readonly plaid: PlaidService,
     private readonly crypto: CryptoService,
   ) {}
 
-  async syncItem(itemId: string): Promise<InvestmentsSyncResult> {
+  async syncItem(itemId: string, assertActive?: () => void): Promise<InvestmentsSyncResult> {
     const item = await this.prisma.plaidItem.findUnique({
-      where: { id: itemId },
-      include: { accounts: true },
+      where: { id: itemId, source: "plaid" },
+      select: {
+        accessTokenCiphertext: true,
+        investmentSyncVersion: true,
+        accounts: this.plaid.trial ? { select: { plaidAccountId: true, type: true, subtype: true } } : false,
+      },
     });
-    if (!item) throw new NotFoundException(`Item ${itemId} not found`);
-
-    const accessToken = this.crypto.decrypt(item.accessTokenCiphertext);
-    const accountMap: IdMap = new Map(item.accounts.map((a) => [a.plaidAccountId, a.id]));
-    const securityMap: IdMap = new Map();
-    let holdings = 0;
-    let investmentTransactions = 0;
+    if (!item) throw new NotFoundException("Investment connection not found.");
+    const { accounts, ...claim } = item;
+    const pins = this.plaid.trial ? accounts : undefined;
+    if (this.plaid.trial && (!pins || !investmentLink(pinnedKind(pins))))
+      throw Error("Trial investment accounts unavailable.");
+    const token = this.crypto.decrypt(item.accessTokenCiphertext);
     let skipped: string | undefined;
-
-    // 1) Holdings (current snapshot).
-    try {
-      const res = await this.plaid.investmentsHoldings(accessToken);
-      await this.upsertAccounts(item.id, res.accounts, accountMap);
-      await this.upsertSecurities(res.securities, securityMap);
-      holdings = await this.replaceHoldings(accountMap, securityMap, res.holdings);
-    } catch (err) {
-      const code = this.skipCode(err, "holdings", item.id);
-      if (!code) throw err;
-      skipped = code;
-    }
-
-    // 2) Investment transactions (date-range paginated).
-    try {
-      investmentTransactions = await this.syncInvestmentTransactions(
-        accessToken,
-        item.id,
-        accountMap,
-        securityMap,
-      );
-    } catch (err) {
-      const code = this.skipCode(err, "investment-transactions", item.id);
-      if (!code) throw err;
+    const skip = (err: unknown) => {
+      const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data?.error_code;
+      if (!code || !SKIPPABLE_CODES.has(code)) throw err;
       skipped ??= code;
+      return undefined;
+    };
+    const ids = pins?.map((a) => a.plaidAccountId);
+    assertActive?.();
+    const snapshot = await (
+      ids ? this.plaid.investmentsHoldings(token, ids) : this.plaid.investmentsHoldings(token)
+    ).catch(skip);
+    assertActive?.();
+    if (pins && snapshot) {
+      checkPinnedAccounts(pins, snapshot.accounts);
+      if (snapshot.holdings.some((row) => !ids?.includes(row.account_id)))
+        throw Error("Unexpected holding account.");
     }
-
-    this.logger.log(
-      `investments ${item.institutionName ?? item.id}: ${securityMap.size} securities, ` +
-        `${holdings} holdings, ${investmentTransactions} txns${skipped ? ` (skipped: ${skipped})` : ""}`,
+    const firstLink = pins && item.investmentSyncVersion === 0;
+    const history = await this.history(
+      token,
+      skip,
+      pins,
+      firstLink ? historyWindow() : undefined,
+      assertActive,
     );
-    return { itemId: item.id, securities: securityMap.size, holdings, investmentTransactions, skipped };
+    const empty = { itemId, securities: 0, holdings: 0, investmentTransactions: 0 };
+    if (!snapshot && !history) return { ...empty, skipped };
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        assertActive?.();
+        // Claim the version read before contacting the institution. Disconnects,
+        // re-links and a concurrent successful refresh invalidate older results.
+        const { count } = await tx.plaidItem.updateMany({
+          where: { id: itemId, source: "plaid", ...claim },
+          data: { investmentSyncVersion: { increment: 1 } },
+        });
+        if (!count) return { ...empty, skipped: "superseded" };
+        const result = await this.persist(tx, itemId, snapshot, history);
+        if (snapshot) {
+          await tx.plaidItem.updateMany({
+            where: {
+              id: itemId,
+              accounts: { every: { type: "investment" } },
+              status: { not: "login_required" },
+            },
+            data: { lastSyncedAt: new Date(), status: "good" },
+          });
+        }
+        assertActive?.();
+        return { itemId, ...result, skipped };
+      },
+      { timeout: 45000, maxWait: 10000 },
+    );
+    if (!this.plaid.trial)
+      this.logger.log(
+        "investments sync: " +
+          result.securities +
+          " securities, " +
+          result.holdings +
+          " holdings, " +
+          result.investmentTransactions +
+          " txns" +
+          (result.skipped ? " (skipped: " + result.skipped + ")" : ""),
+      );
+    return result;
   }
 
-  // --- helpers -------------------------------------------------------------
+  private async history(
+    token: string,
+    skip: (err: unknown) => undefined,
+    pins?: PinnedAccount[],
+    window?: { start: string; end: string; assertActive?(): void },
+    assertActive = window?.assertActive,
+  ): Promise<History | undefined> {
+    const end = window?.end ?? (pins ? today() : new Date().toISOString().slice(0, 10)),
+      start = window?.start ?? plusDays(end, pins ? -29 : -730);
+    const ids = pins?.map((a) => a.plaidAccountId);
+    const result: History = { start, end, accounts: new Map(), securities: new Map(), activity: [] };
+    const seen = new Set<string>();
+    let total: number | undefined;
+    let pages = 0;
+    do {
+      assertActive?.();
+      if (window && ++pages > 200) throw Error("History request limit reached.");
+      const offset = result.activity.length;
+      // Only the first page can report a product as unavailable. If a later
+      // page fails, throw so the worker retries without publishing part of it.
+      const request = ids
+        ? this.plaid.investmentsTransactions(token, start, end, offset, 500, ids)
+        : this.plaid.investmentsTransactions(token, start, end, offset);
+      const page = await (offset ? request : request.catch(skip));
+      assertActive?.();
+      if (!page) return;
+      if (pins) {
+        checkPinnedAccounts(pins, page.accounts);
+        if (page.investment_transactions.some((row) => !ids?.includes(row.account_id)))
+          throw Error("Unexpected investment activity account.");
+      }
+      total ??= page.total_investment_transactions;
+      if (
+        !Number.isSafeInteger(total) ||
+        total < 0 ||
+        (window && (total > 100000 || page.investment_transactions.length > 500)) ||
+        total !== page.total_investment_transactions ||
+        (offset < total && !page.investment_transactions.length) ||
+        offset + page.investment_transactions.length > total
+      )
+        throw Error("Inconsistent investment pagination. Prior snapshot retained.");
+      for (const account of page.accounts) result.accounts.set(account.account_id, account);
+      for (const security of page.securities) result.securities.set(security.security_id, security);
+      for (const row of page.investment_transactions) {
+        if (
+          !row.investment_transaction_id ||
+          seen.has(row.investment_transaction_id) ||
+          !/^\d{4}-\d\d-\d\d$/.test(row.date) ||
+          new Date(row.date).toISOString().slice(0, 10) !== row.date ||
+          row.date < start ||
+          row.date > end
+        )
+          throw Error("Duplicate or out-of-range investment activity. Prior snapshot retained.");
+        seen.add(row.investment_transaction_id);
+        result.activity.push(row);
+      }
+    } while (result.activity.length < total);
+    return result;
+  }
 
-  private async upsertAccounts(
+  async readTrialHistory(
+    token: string,
+    pins: PinnedAccount[],
+    window: { start: string; end: string; assertActive(): void },
+  ) {
+    if (!this.plaid.trial || !investmentLink(pinnedKind(pins))) throw Error("Invalid investment selection.");
+    return this.history(
+      token,
+      (err) => {
+        throw err;
+      },
+      pins,
+      window,
+    );
+  }
+
+  private async persist(
+    tx: Prisma.TransactionClient,
     itemId: string,
-    accounts: InvestmentAccount[],
-    accountMap: IdMap,
-  ): Promise<void> {
-    for (const a of accounts) {
-      const data = mapPlaidAccount(itemId, a);
-      const row = await this.prisma.account.upsert({
-        where: { plaidAccountId: data.plaidAccountId },
-        create: data,
-        update: {
-          name: data.name,
-          officialName: data.officialName,
-          currentBalance: data.currentBalance,
-          availableBalance: data.availableBalance,
-          currency: data.currency,
-        },
-      });
+    snapshot?: Snapshot,
+    history?: History,
+  ) {
+    // Prefer current holdings values to balances repeated on history pages.
+    const accounts = new Map(history?.accounts),
+      securities = new Map(history?.securities);
+    for (const a of snapshot?.accounts ?? []) accounts.set(a.account_id, a);
+    for (const s of snapshot?.securities ?? []) securities.set(s.security_id, s);
+    if (this.plaid.trial) {
+      const used = new Set([
+        ...(snapshot?.holdings ?? []).map((row) => row.security_id),
+        ...(history?.activity ?? []).map((row) => row.security_id),
+      ]);
+      for (const key of securities.keys()) if (!used.has(key)) securities.delete(key);
+    }
+    const accountMap = new Map<string, string>();
+    for (const account of accounts.values()) {
+      if (account.type !== "investment") continue;
+      const data = mapPlaidAccount(itemId, account);
+      const where = { plaidAccountId: data.plaidAccountId, itemId };
+      const select = { id: true, plaidAccountId: true, type: true };
+      const update = {
+        officialName: data.officialName,
+        currentBalance: data.currentBalance,
+        availableBalance: data.availableBalance,
+        currency: data.currency,
+      };
+      const row = this.plaid.trial
+        ? await tx.account.update({ where, select, data: update })
+        : await tx.account.upsert({
+            where,
+            select,
+            create: data,
+            update: { ...update, subtype: data.subtype },
+          });
+      if (row.type !== "investment") throw Error("Investment account type mismatch.");
       accountMap.set(row.plaidAccountId, row.id);
     }
-  }
-
-  private async upsertSecurities(securities: PlaidSecurity[], securityMap: IdMap): Promise<void> {
-    // Dedupe within this sync run (each txn page repeats the same securities).
-    const fresh = securities.filter((s) => !securityMap.has(s.security_id));
-    if (fresh.length === 0) return;
-
-    // One batched round-trip instead of one per security.
-    const rows = await this.prisma.$transaction(
-      fresh.map((s) => {
-        const data = mapPlaidSecurity(s);
-        return this.prisma.security.upsert({
-          where: { plaidSecurityId: data.plaidSecurityId },
-          create: data,
-          update: {
-            name: data.name,
-            tickerSymbol: data.tickerSymbol,
-            type: data.type,
-            closePrice: data.closePrice,
-            closePriceAsOf: data.closePriceAsOf,
-            currency: data.currency,
-            isCashEquivalent: data.isCashEquivalent,
-          },
-        });
-      }),
-    );
-    rows.forEach((row, i) => securityMap.set(fresh[i].security_id, row.id));
-  }
-
-  /** Replace this item's holdings wholesale — holdings are a point-in-time snapshot. */
-  private async replaceHoldings(
-    accountMap: IdMap,
-    securityMap: IdMap,
-    plaidHoldings: Awaited<ReturnType<PlaidService["investmentsHoldings"]>>["holdings"],
-  ): Promise<number> {
-    const itemAccountIds = [...new Set(accountMap.values())];
-    const records = plaidHoldings.flatMap((h) => {
-      const accountId = accountMap.get(h.account_id);
-      const securityId = securityMap.get(h.security_id);
-      if (!accountId || !securityId) {
-        this.logger.warn(`holding references unknown account/security; skipping`);
-        return [];
-      }
-      return [mapPlaidHolding(accountId, securityId, h)];
-    });
-
-    await this.prisma.$transaction([
-      this.prisma.holding.deleteMany({ where: { accountId: { in: itemAccountIds } } }),
-      this.prisma.holding.createMany({ data: records, skipDuplicates: true }),
-    ]);
-    return records.length;
-  }
-
-  private async syncInvestmentTransactions(
-    accessToken: string,
-    itemId: string,
-    accountMap: IdMap,
-    securityMap: IdMap,
-  ): Promise<number> {
-    const end = ymd(new Date());
-    const start = ymd(new Date(Date.now() - INVESTMENT_TXN_WINDOW_DAYS * 86_400_000));
-
-    let offset = 0;
-    let total = Infinity;
-    let count = 0;
-
-    while (offset < total) {
-      const page = await this.plaid.investmentsTransactions(accessToken, start, end, offset);
-      total = page.total_investment_transactions;
-
-      await this.upsertAccounts(itemId, page.accounts, accountMap);
-      await this.upsertSecurities(page.securities, securityMap);
-
-      const records = page.investment_transactions.flatMap((t) => {
-        const accountId = accountMap.get(t.account_id);
-        if (!accountId) {
-          this.logger.warn(`inv txn ${t.investment_transaction_id} references unknown account; skipping`);
-          return [];
-        }
-        const securityId = t.security_id ? (securityMap.get(t.security_id) ?? null) : null;
-        return [mapPlaidInvestmentTransaction(accountId, securityId, t)];
-      });
-      count += await this.batchUpsertInvestmentTxns(records);
-
-      const got = page.investment_transactions.length;
-      offset += got;
-      if (got === 0) break; // safety against a stuck cursor
-    }
-    return count;
-  }
-
-  /** Upsert investment transactions in batched transactions (far fewer round-trips than one-by-one). */
-  private async batchUpsertInvestmentTxns(
-    records: ReturnType<typeof mapPlaidInvestmentTransaction>[],
-  ): Promise<number> {
-    const CHUNK = 100;
-    for (let i = 0; i < records.length; i += CHUNK) {
-      const chunk = records.slice(i, i + CHUNK);
-      await this.prisma.$transaction(
-        chunk.map((d) =>
-          this.prisma.investmentTransaction.upsert({
-            where: { plaidInvestmentTransactionId: d.plaidInvestmentTransactionId },
-            create: d,
-            update: d,
-          }),
-        ),
+    const securityMap = await saveSecurities(tx, [...securities.values()]);
+    const securityId = (key: string) => lookup(securityMap, key, "security");
+    const accountId = (key: string) => lookup(accountMap, key, "account");
+    if (snapshot) {
+      const covered = new Set(
+        snapshot.accounts.filter((a) => a.type === "investment").map((a) => a.account_id),
       );
+      const positions = snapshot.holdings.map((row) => {
+        if (!covered.has(row.account_id)) throw Error("Holding outside the returned account set.");
+        return mapPlaidHolding(accountId(row.account_id), securityId(row.security_id), row);
+      });
+      await tx.holding.deleteMany({ where: { accountId: { in: [...covered].map(accountId) } } });
+      if (positions.length) await tx.holding.createMany({ data: positions });
     }
-    return records.length;
-  }
-
-  /** Returns the Plaid error code if it's an expected "no investments" skip, else undefined. */
-  private skipCode(err: unknown, label: string, itemId: string): string | undefined {
-    const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data
-      ?.error_code;
-    if (code && SKIPPABLE_CODES.has(code)) {
-      this.logger.warn(`investments ${label} skipped for item ${itemId}: ${code}`);
-      return code;
+    if (history) {
+      const covered = new Set(
+        [...history.accounts.values()].filter((a) => a.type === "investment").map((a) => a.account_id),
+      );
+      const records = history.activity.map((row) => {
+        if (!covered.has(row.account_id))
+          throw Error("Investment activity outside the returned account set.");
+        return mapPlaidInvestmentTransaction(
+          accountId(row.account_id),
+          row.security_id ? securityId(row.security_id) : null,
+          row,
+        );
+      });
+      await saveActivity(tx, [...covered].map(accountId), history.start, history.end, records);
     }
-    return undefined;
+    return {
+      securities: securityMap.size,
+      holdings: snapshot?.holdings.length ?? 0,
+      investmentTransactions: history?.activity.length ?? 0,
+    };
   }
-}
-
-/** Date -> `YYYY-MM-DD` (UTC). */
-function ymd(d: Date): string {
-  return d.toISOString().slice(0, 10);
 }

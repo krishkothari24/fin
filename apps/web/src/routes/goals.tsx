@@ -4,7 +4,7 @@ import type { GoalDto, GoalKind } from "@fin/shared";
 import { useAccounts, useGoals } from "@/lib/queries";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
-import { useToast } from "@/providers/toast-provider";
+import { useToast } from "@/hooks/use-toast";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { GOAL_KIND_LABELS, goalFormSchema } from "@/lib/schemas/goal";
@@ -30,7 +30,9 @@ export function GoalsRoute() {
       <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Goals</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">Savings targets and debt payoff, tracked over time.</p>
+          <p className="mt-[3px] text-[13px] text-text-muted">
+            Savings targets and debt payoff, tracked over time.
+          </p>
         </div>
         <button
           type="button"
@@ -48,7 +50,7 @@ export function GoalsRoute() {
           <p className="text-[13px] text-text-faint">No goals yet.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
           {goals.map((g) => (
             <GoalCard
               key={g.id}
@@ -88,8 +90,8 @@ function GoalCard({
   onCancelDelete: () => void;
   onDelete: () => void;
 }) {
-  const pct = Math.min(Math.round(goal.progressPercent), 100);
-  const complete = goal.progressPercent >= 100;
+  const pct = Math.max(0, Math.min(Math.round(goal.progressPercent ?? 0), 100));
+  const complete = (goal.progressPercent ?? 0) >= 100;
 
   return (
     <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
@@ -102,10 +104,18 @@ function GoalCard({
           </div>
         </div>
         <div className="flex shrink-0 gap-2.5">
-          <button type="button" onClick={onEdit} className="text-[12px] font-semibold text-text-muted hover:text-text-primary">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="text-[12px] font-semibold text-text-muted hover:text-text-primary"
+          >
             Edit
           </button>
-          <button type="button" onClick={onConfirmDelete} className="text-[12px] font-semibold text-text-muted hover:text-danger">
+          <button
+            type="button"
+            onClick={onConfirmDelete}
+            className="text-[12px] font-semibold text-text-muted hover:text-danger"
+          >
             Delete
           </button>
         </div>
@@ -113,9 +123,11 @@ function GoalCard({
 
       <div className="mt-3 flex items-baseline justify-between text-[13px]">
         <span className="tabular-nums font-semibold text-text-primary">
-          {formatMoney(goal.currentAmount, goal.currency)}
+          {goal.currentAmount === null ? "Unknown" : formatMoney(goal.currentAmount, goal.currency)}
         </span>
-        <span className="tabular-nums text-text-muted">of {formatMoney(goal.targetAmount, goal.currency)}</span>
+        <span className="tabular-nums text-text-muted">
+          of {formatMoney(goal.targetAmount, goal.currency)}
+        </span>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
         <div
@@ -124,10 +136,21 @@ function GoalCard({
         />
       </div>
       <div className="mt-1.5 text-[11.5px] text-text-faint">
-        {complete ? "Goal reached 🎉" : `${goal.progressPercent.toFixed(0)}%`}
+        {goal.progressPercent === null
+          ? "Balance unavailable"
+          : complete
+            ? "Goal reached"
+            : `${goal.progressPercent.toFixed(0)}%`}
         {goal.targetDate ? ` · target ${formatDate(goal.targetDate)}` : ""}
       </div>
 
+      {goal.monthlyPace && (
+        <p className="mt-3 text-[12px] text-text-secondary-strong">
+          {formatMoney(goal.monthlyPace, goal.currency)} per month starting this month, before interest or
+          returns.
+        </p>
+      )}
+      {goal.notes && <p className="muted mt-2 whitespace-pre-wrap break-words">{goal.notes}</p>}
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-danger/20 bg-danger/[0.08] px-3.5 py-2.5">
           <div className="text-[12.5px] text-danger">Remove "{goal.name}"?</div>
@@ -159,11 +182,12 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
   const { data: accounts } = useAccounts();
   const [name, setName] = useState(goal?.name ?? "");
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? "savings");
+  const [notes, setNotes] = useState(goal?.notes ?? "");
   const [targetAmount, setTargetAmount] = useState(goal?.targetAmount ?? "");
   const [targetDate, setTargetDate] = useState(goal?.targetDate ?? "");
   const [linkedAccountId, setLinkedAccountId] = useState(goal?.linkedAccountId ?? "");
   const [currentAmountOverride, setCurrentAmountOverride] = useState(
-    goal && !goal.linkedAccountId ? goal.currentAmount : "",
+    goal && !goal.linkedAccountId ? (goal.currentAmount ?? "") : "",
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
@@ -187,8 +211,8 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
       targetAmount,
       targetDate: targetDate || undefined,
       linkedAccountId: linkedAccountId || undefined,
-      currentAmountOverride: linkedAccountId ? undefined : currentAmountOverride || undefined,
-      notes: undefined,
+      currentAmountOverride: linkedAccountId ? undefined : currentAmountOverride || "0",
+      notes: notes.trim(),
     });
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
@@ -199,6 +223,7 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
     setErrors({});
     saveMutation.mutate({
       ...result.data,
+      targetDate: isEdit && !targetDate ? null : result.data.targetDate,
       // PATCH semantics: an empty string explicitly unlinks the account.
       linkedAccountId: isEdit && !linkedAccountId ? "" : result.data.linkedAccountId,
     });
@@ -208,7 +233,12 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
     <Modal open onOpenChange={(next) => !next && onClose()} title={isEdit ? "Edit goal" : "Add goal"}>
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <FormField label="Name" error={errors.name}>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="House down payment" />
+          <input
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="House down payment"
+          />
         </FormField>
 
         <div className="flex rounded-[10px] border border-border-subtle bg-white/[0.02] p-1">
@@ -216,7 +246,12 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
             <button
               key={k}
               type="button"
-              onClick={() => setKind(k)}
+              onClick={() => {
+                if (k !== kind) {
+                  setKind(k);
+                  setLinkedAccountId("");
+                }
+              }}
               className={`flex-1 rounded-lg py-1.5 text-[12.5px] font-semibold transition-colors ${
                 kind === k ? "bg-accent text-bg" : "text-text-secondary"
               }`}
@@ -226,7 +261,7 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
           ))}
         </div>
 
-        <FormField label="Target amount" error={errors.targetAmount}>
+        <FormField label={kind === "savings" ? "Target amount" : "Starting debt"} error={errors.targetAmount}>
           <input
             className="input"
             inputMode="decimal"
@@ -237,22 +272,38 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
         </FormField>
 
         <FormField label="Target date (optional)" error={errors.targetDate}>
-          <input className="input" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+          <input
+            className="input"
+            type="date"
+            value={targetDate}
+            onChange={(e) => setTargetDate(e.target.value)}
+          />
         </FormField>
 
         <FormField label="Linked account (optional)" error={errors.linkedAccountId}>
-          <select className="input" value={linkedAccountId} onChange={(e) => setLinkedAccountId(e.target.value)}>
+          <select
+            className="input"
+            value={linkedAccountId}
+            onChange={(e) => setLinkedAccountId(e.target.value)}
+          >
             <option value="">Not linked — track manually</option>
-            {(accounts ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+            {(accounts ?? [])
+              .filter((a) =>
+                (kind === "debt_payoff" ? ["loan", "credit"] : ["depository", "investment"]).includes(a.type),
+              )
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
           </select>
         </FormField>
 
         {!linkedAccountId && (
-          <FormField label="Current amount" error={errors.currentAmountOverride}>
+          <FormField
+            label={kind === "savings" ? "Current amount" : "Amount paid down"}
+            error={errors.currentAmountOverride}
+          >
             <input
               className="input"
               inputMode="decimal"
@@ -263,6 +314,19 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
           </FormField>
         )}
 
+        <FormField label="Notes (optional)" error={errors.notes}>
+          <textarea
+            className="input"
+            value={notes}
+            maxLength={1000}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </FormField>
+        {saveMutation.error && (
+          <p role="alert" className="text-danger">
+            {saveMutation.error.message}
+          </p>
+        )}
         <ModalActions>
           <ModalCancelButton>Cancel</ModalCancelButton>
           <button

@@ -10,7 +10,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      refetchOnWindowFocus: false,
+      // Refresh older balances when returning to a tab after a sync or import.
+      refetchOnWindowFocus: true,
+      staleTime: 15_000,
     },
   },
 });

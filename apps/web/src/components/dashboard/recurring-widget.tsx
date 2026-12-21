@@ -25,13 +25,13 @@ export function RecurringWidget() {
         <>
           <div className="mt-2 flex gap-[18px]">
             <div>
-              <div className="text-[11px] text-text-faint">Monthly inflow</div>
+              <div className="text-[11px] text-text-faint">Monthly inflow · USD</div>
               <div className="tabular-nums text-[13px] font-semibold text-success">
                 {formatMoney(data.totals.monthlyInflow, currency)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-text-faint">Monthly outflow</div>
+              <div className="text-[11px] text-text-faint">Monthly outflow · USD</div>
               <div className="tabular-nums text-[13px] font-semibold text-danger">
                 {formatMoney(data.totals.monthlyOutflow, currency)}
               </div>
@@ -39,7 +39,7 @@ export function RecurringWidget() {
           </div>
           <div className="mt-3.5 flex flex-col gap-2.5">
             {streams.map((s) => {
-              const { text, color } = directionalAmount(s.averageAmount ?? "0", s.currency ?? currency, s.direction);
+              const { text, color } = directionalAmount(s.monthlyEstimate ?? "0", s.currency, s.direction);
               return (
                 <div key={s.id} className="flex items-center justify-between gap-3">
                   <div className="min-w-0">

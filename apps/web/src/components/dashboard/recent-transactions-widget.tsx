@@ -22,9 +22,10 @@ export function RecentTransactionsWidget() {
       ) : (
         <div className="flex flex-col">
           {transactions.map((tx) => {
-            const { text, color } = signedTransactionAmount(tx.amount, tx.currency ?? "USD");
+            const { text, color } = signedTransactionAmount(tx.amount, tx.currency);
             return (
-              <div
+              <Link
+                to={"/transactions?id=" + tx.id}
                 key={tx.id}
                 className="flex items-center justify-between gap-3 border-b border-white/[0.04] py-2 last:border-b-0"
               >
@@ -40,8 +41,12 @@ export function RecentTransactionsWidget() {
                     )}
                   </div>
                 </div>
-                <div className={`tabular-nums shrink-0 text-[13px] font-semibold ${color}`}>{text}</div>
-              </div>
+                <div
+                  className={`tabular-nums shrink-0 text-[13px] font-semibold ${Number(tx.amount) < 0 ? color : "text-text-primary"}`}
+                >
+                  {text}
+                </div>
+              </Link>
             );
           })}
         </div>

@@ -2,17 +2,46 @@
   "name": "fin-dashboard",
   "version": "0.0.0",
   "private": true,
-  "description": "Multi-tenant personal financial dashboard (Plaid + Supabase).",
+  "description": "Local-first personal finance, cash flow and portfolio planning with optional Supabase and Plaid.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@10.11.0",
   "scripts": {
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint",
-    "test": "pnpm -r test",
+    "lint": "pnpm --filter @fin/shared build && pnpm --filter @fin/api prisma:generate && pnpm -r lint",
+    "test": "pnpm test:security && pnpm --filter @fin/shared build && pnpm --filter @fin/api prisma:generate && pnpm --filter @fin/api test --runInBand && pnpm --filter @fin/api e2e:hardening",
+    "test:security": "node --test tests/trial-idle.mjs tests/dependency-check.mjs tests/trial-history.mjs",
+    "security:check": "node scripts/dependency-check.mjs",
+    "security:review": "pnpm security:check && pnpm lint && pnpm test && pnpm test:trial",
     "api:dev": "pnpm --filter @fin/api start:dev",
     "api:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/api build",
-    "web:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build"
+    "web:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build",
+    "local": "node scripts/local.mjs",
+    "local:start": "node scripts/local.mjs --background",
+    "local:status": "node scripts/local.mjs --status",
+    "local:plaid": "node scripts/local-plaid.mjs",
+    "local:trial": "node scripts/local.mjs --trial",
+    "local:trial:check": "node scripts/local.mjs --trial-check",
+    "local:trial:status": "node scripts/local.mjs --trial --status",
+    "local:trial:backfill": "node scripts/trial-history.mjs",
+    "local:trial:stop": "node scripts/local.mjs --trial --stop",
+    "local:connected": "node scripts/local.mjs --background --connected",
+    "local:stop": "node scripts/local.mjs --stop",
+    "local:upgrade": "node scripts/local.mjs --upgrade",
+    "local:postgres": "sh scripts/install-postgres.sh",
+    "local:ai": "sh scripts/install-ollama-mac.sh",
+    "test:ai": "node tests/local-model.mjs",
+    "benchmark:ai": "pnpm --filter @fin/api exec ts-node scripts/benchmark-assistant.ts",
+    "hosted:check": "pnpm --filter @fin/api exec ts-node scripts/check-hosted.ts",
+    "test:local": "node scripts/local.mjs --test",
+    "test:trial": "node scripts/local.mjs --trial-check --browser",
+    "local:backup": "node scripts/local-backup.mjs backup",
+    "local:restore": "node scripts/local-backup.mjs restore",
+    "local:verify": "node scripts/local-backup.mjs verify"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "prettier": "^3.10.3"
   }
 }

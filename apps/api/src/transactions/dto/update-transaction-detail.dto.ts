@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsBoolean, ArrayMaxSize, IsArray, IsOptional, IsString, MaxLength } from "class-validator";
 
 /**
  * User edits to one transaction. All fields optional (PATCH semantics) — a field
@@ -6,6 +6,7 @@ import { ArrayMaxSize, IsArray, IsOptional, IsString, MaxLength } from "class-va
  * `null` clears it (checked via `!== undefined` in the service, not here).
  */
 export class UpdateTransactionDetailDto {
+  @IsOptional() @IsBoolean() useMerchantRule?: boolean;
   @IsOptional()
   @IsString()
   @MaxLength(2000)

@@ -16,7 +16,9 @@ import { logLine } from "./structured-logger";
 export class RequestContextMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction): void {
     const inbound = req.headers["x-request-id"];
-    const requestId = (Array.isArray(inbound) ? inbound[0] : inbound) || randomUUID();
+    const requestId =
+      typeof inbound === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(inbound) ? inbound : randomUUID();
+    res.setHeader("Cache-Control", "no-store");
     res.setHeader("x-request-id", requestId);
 
     const start = Date.now();
@@ -30,7 +32,7 @@ export class RequestContextMiddleware implements NestMiddleware {
         const level = res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
         logLine(level, "request", {
           method: req.method,
-          path: req.originalUrl,
+          path: req.path,
           status: res.statusCode,
           durationMs: Date.now() - start,
           ...(userId ? { userId } : {}),

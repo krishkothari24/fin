@@ -19,25 +19,29 @@ export class ManualAssetsService {
 
     let assetsValue = new Prisma.Decimal(0);
     let liabilitiesValue = new Prisma.Decimal(0);
-    let currency = "USD";
+    const currency = "USD";
     const assets: ManualAssetDto[] = [];
     const liabilities: ManualAssetDto[] = [];
     for (const row of rows) {
       const dto = toManualAssetDto(row);
-      if (row.currency) currency = row.currency;
+
       if (row.kind === "liability") {
         liabilities.push(dto);
-        liabilitiesValue = liabilitiesValue.plus(row.currentValue);
+        if (row.currency === currency) liabilitiesValue = liabilitiesValue.plus(row.currentValue);
       } else {
         assets.push(dto);
-        assetsValue = assetsValue.plus(row.currentValue);
+        if (row.currency === currency) assetsValue = assetsValue.plus(row.currentValue);
       }
     }
 
     return {
       assets,
       liabilities,
-      totals: { assetsValue: assetsValue.toString(), liabilitiesValue: liabilitiesValue.toString(), currency },
+      totals: {
+        assetsValue: assetsValue.toString(),
+        liabilitiesValue: liabilitiesValue.toString(),
+        currency,
+      },
     };
   }
 

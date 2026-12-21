@@ -67,26 +67,19 @@ export class LiabilitiesSyncService {
       skipped = code;
     }
 
-    this.logger.log(
-      `liabilities ${item.institutionName ?? item.id}: ${count} accounts${skipped ? ` (skipped: ${skipped})` : ""}`,
-    );
+    this.logger.log(`liabilities sync: ${count} accounts${skipped ? ` (skipped: ${skipped})` : ""}`);
     return { itemId: item.id, liabilities: count, skipped };
   }
 
   // --- helpers -------------------------------------------------------------
 
-  private async upsertAccounts(
-    itemId: string,
-    accounts: AccountBase[],
-    accountMap: IdMap,
-  ): Promise<void> {
+  private async upsertAccounts(itemId: string, accounts: AccountBase[], accountMap: IdMap): Promise<void> {
     for (const a of accounts) {
       const data = mapPlaidAccount(itemId, a);
       const row = await this.prisma.account.upsert({
-        where: { plaidAccountId: data.plaidAccountId },
+        where: { plaidAccountId: data.plaidAccountId, itemId },
         create: data,
         update: {
-          name: data.name,
           officialName: data.officialName,
           currentBalance: data.currentBalance,
           availableBalance: data.availableBalance,
@@ -111,15 +104,18 @@ export class LiabilitiesSyncService {
 
     for (const c of liabilities.credit ?? []) {
       const accountId = c.account_id ? accountMap.get(c.account_id) : undefined;
-      if (accountId) push(accountId, mapCreditCardLiability(accountId, c));
+      if (!accountId) throw new Error("Incomplete liability account map.");
+      push(accountId, mapCreditCardLiability(accountId, c));
     }
     for (const s of liabilities.student ?? []) {
       const accountId = s.account_id ? accountMap.get(s.account_id) : undefined;
-      if (accountId) push(accountId, mapStudentLoan(accountId, s));
+      if (!accountId) throw new Error("Incomplete liability account map.");
+      push(accountId, mapStudentLoan(accountId, s));
     }
     for (const m of liabilities.mortgage ?? []) {
       const accountId = m.account_id ? accountMap.get(m.account_id) : undefined;
-      if (accountId) push(accountId, mapMortgageLiability(accountId, m));
+      if (!accountId) throw new Error("Incomplete liability account map.");
+      push(accountId, mapMortgageLiability(accountId, m));
     }
 
     await this.prisma.$transaction([
@@ -131,8 +127,7 @@ export class LiabilitiesSyncService {
 
   /** Returns the Plaid error code if it's an expected "no liabilities" skip, else undefined. */
   private skipCode(err: unknown, itemId: string): string | undefined {
-    const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data
-      ?.error_code;
+    const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data?.error_code;
     if (code && SKIPPABLE_CODES.has(code)) {
       this.logger.warn(`liabilities skipped for item ${itemId}: ${code}`);
       return code;

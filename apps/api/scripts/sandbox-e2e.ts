@@ -4,30 +4,22 @@
  * Exercises the real DI container (same services the HTTP endpoints use):
  *   sandbox public_token -> exchange+store -> verify DB -> list -> refresh -> remove
  *
- * Requires apps/api/.env with DATABASE_URL (migrated), PLAID_CLIENT_ID,
+ * Requires apps/api/.env with DATABASE_URL and DIRECT_URL (migrated), PLAID_ENV=sandbox, PLAID_CLIENT_ID,
  * PLAID_SECRET (sandbox), ENCRYPTION_KEY. Run:
  *   pnpm --filter @fin/api e2e:sandbox
  */
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
-import { randomUUID } from "crypto";
-import { AppModule } from "../src/app.module";
+import { startSandbox, sandboxFailure } from "./sandbox-context";
 import { ItemsService } from "../src/items/items.service";
 import { PlaidService } from "../src/plaid/plaid.service";
-import { PrismaService } from "../src/prisma/prisma.service";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
 }
 
-async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ["error", "warn"],
-  });
+export async function checkSandbox(start = startSandbox) {
+  const { app, userId, prisma, close } = await start();
   const plaid = app.get(PlaidService);
   const items = app.get(ItemsService);
-  const prisma = app.get(PrismaService);
-  const userId = randomUUID();
 
   try {
     console.log("1) mint sandbox public_token…");
@@ -65,14 +57,10 @@ async function main() {
     const after = await prisma.plaidItem.count({ where: { userId } });
     assert(after === 0, "item should be gone after remove");
 
-    await prisma.profile.delete({ where: { id: userId } }).catch(() => undefined);
-    console.log("\n✅ Phase 2 live Sandbox E2E passed");
+    console.log("\nPhase 2 Sandbox check passed");
   } finally {
-    await app.close();
+    await close();
   }
 }
 
-main().catch((err) => {
-  console.error("\n❌ E2E FAILED:", err);
-  process.exit(1);
-});
+if (require.main === module) checkSandbox().catch(sandboxFailure);

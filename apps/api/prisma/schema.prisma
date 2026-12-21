@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   // Pooled connection (Supabase transaction pooler, :6543) for app queries.
   url       = env("DATABASE_URL")
   // Direct connection (:5432) for migrations — the pooler can't run DDL.
@@ -21,14 +21,18 @@ enum ItemStatus {
 
 /// One row per authenticated user (Supabase owns identity in auth.users).
 model Profile {
-  id              String           @id @db.Uuid
-  email           String?
-  createdAt       DateTime         @default(now()) @map("created_at")
-  items           PlaidItem[]
-  dashboardConfig DashboardConfig?
-  manualAssets    ManualAsset[]
-  budgets         Budget[]
-  goals           Goal[]
+  id                 String           @id @db.Uuid
+  email              String?
+  createdAt          DateTime         @default(now()) @map("created_at")
+  allocation         Json             @default("{}")
+  alertPreferences   Json             @default("{}") @map("alert_preferences")
+  advisorPreferences Json             @default("{}") @map("advisor_preferences")
+  importedSecurities Security[]
+  items              PlaidItem[]
+  dashboardConfig    DashboardConfig?
+  manualAssets       ManualAsset[]
+  budgets            Budget[]
+  goals              Goal[]
 
   @@map("profiles")
 }
@@ -38,12 +42,16 @@ model PlaidItem {
   id                    String     @id @default(uuid()) @db.Uuid
   userId                String     @map("user_id") @db.Uuid
   user                  Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source                String     @default("plaid")
   plaidItemId           String     @unique @map("plaid_item_id")
   accessTokenCiphertext String     @map("access_token_ciphertext")
   institutionId         String?    @map("institution_id")
   institutionName       String?    @map("institution_name")
   status                ItemStatus @default(good)
+  syncProgress          Json       @default("{}") @map("sync_progress")
+  investmentSyncVersion Int        @default(0) @map("investment_sync_version")
   transactionsCursor    String?    @map("transactions_cursor")
+  transactionsDaysRequested Int?   @map("transactions_days_requested")
   lastSyncedAt          DateTime?  @map("last_synced_at")
   createdAt             DateTime   @default(now()) @map("created_at")
   accounts              Account[]
@@ -54,21 +62,25 @@ model PlaidItem {
 
 /// A financial account within an Item (checking, credit card, etc.).
 model Account {
-  id               String            @id @default(uuid()) @db.Uuid
-  itemId           String            @map("item_id") @db.Uuid
-  item             PlaidItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  plaidAccountId   String            @unique @map("plaid_account_id")
+  id               String                  @id @default(uuid()) @db.Uuid
+  itemId           String                  @map("item_id") @db.Uuid
+  item             PlaidItem               @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  taxStatus        String?                 @map("tax_status")
+  plaidAccountId   String                  @unique @map("plaid_account_id")
   name             String
-  officialName     String?           @map("official_name")
+  officialName     String?                 @map("official_name")
   mask             String?
   type             String
   subtype          String?
-  currentBalance   Decimal?          @map("current_balance") @db.Decimal(20, 4)
-  availableBalance Decimal?          @map("available_balance") @db.Decimal(20, 4)
-  currency         String?           @default("USD")
-  isHidden         Boolean           @default(false) @map("is_hidden")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
+  currentBalance   Decimal?                @map("current_balance") @db.Decimal(20, 4)
+  availableBalance Decimal?                @map("available_balance") @db.Decimal(20, 4)
+  currency         String?                 @default("USD")
+  isHidden         Boolean                 @default(false) @map("is_hidden")
+  /// Merged dates of reconciled statement imports, including quiet days.
+  statementPeriods Json                    @default("[]") @map("statement_periods")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
   transactions     Transaction[]
+  merchantRules    MerchantRule[]
   snapshots        BalanceSnapshot[]
   holdings         Holding[]
   investmentTxns   InvestmentTransaction[]
@@ -82,22 +94,23 @@ model Account {
 
 /// A transaction. `amount` follows Plaid's sign: positive = money OUT of account.
 model Transaction {
-  id                 String    @id @default(uuid()) @db.Uuid
-  accountId          String    @map("account_id") @db.Uuid
-  account            Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  plaidTransactionId String    @unique @map("plaid_transaction_id")
-  amount             Decimal   @db.Decimal(20, 4)
-  currency           String?   @default("USD")
-  date               DateTime  @db.Date
-  authorizedDate     DateTime? @map("authorized_date") @db.Date
+  id                 String             @id @default(uuid()) @db.Uuid
+  accountId          String             @map("account_id") @db.Uuid
+  account            Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  plaidTransactionId String             @unique @map("plaid_transaction_id")
+  amount             Decimal            @db.Decimal(20, 4)
+  currency           String?            @default("USD")
+  date               DateTime           @db.Date
+  purchaseTime       String?            @map("purchase_time")
+  authorizedDate     DateTime?          @map("authorized_date") @db.Date
   name               String
-  merchantName       String?   @map("merchant_name")
-  pending            Boolean   @default(false)
-  pfcPrimary         String?   @map("pfc_primary")
-  pfcDetailed        String?   @map("pfc_detailed")
-  paymentChannel     String?   @map("payment_channel")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  merchantName       String?            @map("merchant_name")
+  pending            Boolean            @default(false)
+  pfcPrimary         String?            @map("pfc_primary")
+  pfcDetailed        String?            @map("pfc_detailed")
+  paymentChannel     String?            @map("payment_channel")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
   detail             TransactionDetail?
   splits             TransactionSplit[]
 
@@ -115,6 +128,8 @@ model TransactionDetail {
   transaction      Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   note             String?
   categoryOverride String?     @map("category_override") // Plaid personal_finance_category primary
+  /// Fingerprint of a reviewed pair the user chose to keep separate.
+  dismissedTransfer String?    @map("dismissed_transfer")
   tags             String[]    @default([])
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")
@@ -180,6 +195,8 @@ model WebhookEvent {
 /// deduped across users by Plaid's `security_id`.
 model Security {
   id               String                  @id @default(uuid()) @db.Uuid
+  ownerId          String?                 @map("owner_id") @db.Uuid
+  owner            Profile?                @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   plaidSecurityId  String                  @unique @map("plaid_security_id")
   name             String?
   tickerSymbol     String?                 @map("ticker_symbol")
@@ -194,6 +211,7 @@ model Security {
   holdings         Holding[]
   investmentTxns   InvestmentTransaction[]
 
+  @@index([ownerId])
   @@map("securities")
 }
 
@@ -205,7 +223,8 @@ model Holding {
   account              Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   securityId           String    @map("security_id") @db.Uuid
   security             Security  @relation(fields: [securityId], references: [id], onDelete: Cascade)
-  quantity             Decimal   @db.Decimal(28, 8)
+  quantity             Decimal?  @db.Decimal(28, 8)
+  taxLots              Json      @default("[]") @map("tax_lots")
   institutionPrice     Decimal?  @map("institution_price") @db.Decimal(20, 6)
   institutionPriceAsOf DateTime? @map("institution_price_as_of") @db.Date
   institutionValue     Decimal?  @map("institution_value") @db.Decimal(20, 4)
@@ -230,7 +249,8 @@ model InvestmentTransaction {
   type                         String
   subtype                      String?
   quantity                     Decimal?  @db.Decimal(28, 8)
-  amount                       Decimal   @db.Decimal(20, 4)
+  amount                       Decimal?  @db.Decimal(20, 4)
+  removedAt                    DateTime? @map("removed_at")
   price                        Decimal?  @db.Decimal(20, 6)
   fees                         Decimal?  @db.Decimal(20, 4)
   date                         DateTime  @db.Date
@@ -360,4 +380,17 @@ model Goal {
   @@index([userId])
   @@index([linkedAccountId])
   @@map("goals")
+}
+
+/// Exact per-account merchant category, below manual overrides and splits.
+model MerchantRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  merchant  String
+  category  String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([accountId, merchant])
+  @@map("merchant_rules")
 }

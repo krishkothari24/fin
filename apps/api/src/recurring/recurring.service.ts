@@ -1,3 +1,4 @@
+import { today, plusDays } from "../calendar";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { RecurringResponse, RecurringStreamDto } from "@fin/shared";
@@ -29,13 +30,21 @@ export class RecurringService {
     const outflows: RecurringStreamDto[] = [];
     let monthlyInflow = new Prisma.Decimal(0);
     let monthlyOutflow = new Prisma.Decimal(0);
-    let currency = "USD";
+    const currency = "USD";
 
+    const cutoff = plusDays(today(), -5);
     for (const row of rows) {
       const dto = toRecurringStreamDto(row);
-      if (row.currency) currency = row.currency;
+      if (dto.status === "ESTIMATED" && dto.predictedNextDate && dto.predictedNextDate < cutoff) {
+        dto.isActive = false;
+        if (q.activeOnly) continue;
+      }
+
       // Only active streams contribute to the monthly run-rate totals.
-      const monthly = row.isActive && dto.monthlyEstimate ? new Prisma.Decimal(dto.monthlyEstimate) : null;
+      const monthly =
+        row.currency === currency && dto.isActive && dto.monthlyEstimate
+          ? new Prisma.Decimal(dto.monthlyEstimate)
+          : null;
       if (dto.direction === "inflow") {
         inflows.push(dto);
         if (monthly) monthlyInflow = monthlyInflow.plus(monthly);

@@ -14,13 +14,9 @@
  * PLAID_SECRET (sandbox), ENCRYPTION_KEY. Run:
  *   pnpm --filter @fin/api e2e:sync
  */
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
-import { randomUUID } from "crypto";
-import { AppModule } from "../src/app.module";
+import { startSandbox, sandboxFailure } from "./sandbox-context";
 import { ItemsService } from "../src/items/items.service";
 import { PlaidService } from "../src/plaid/plaid.service";
-import { PrismaService } from "../src/prisma/prisma.service";
 import { QueueService } from "../src/sync/queue.service";
 import { SyncService } from "../src/sync/sync.service";
 
@@ -30,19 +26,14 @@ function assert(cond: unknown, msg: string): asserts cond {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ["error", "warn", "log"],
-  });
+export async function checkSync(start = startSandbox) {
+  const { app, userId, prisma, close } = await start();
   const plaid = app.get(PlaidService);
   const items = app.get(ItemsService);
   const sync = app.get(SyncService);
   const queue = app.get(QueueService);
-  const prisma = app.get(PrismaService);
-  const userId = randomUUID();
 
-  const txnCount = (itemId: string) =>
-    prisma.transaction.count({ where: { account: { itemId } } });
+  const txnCount = (itemId: string) => prisma.transaction.count({ where: { account: { itemId } } });
 
   try {
     console.log("0) queue status:", queue.started ? "pg-boss started ✓" : "queue DOWN (will sync directly)");
@@ -57,7 +48,9 @@ async function main() {
     for (let attempt = 1; attempt <= 8; attempt++) {
       last = await sync.syncItem(itemId);
       const count = await txnCount(itemId);
-      console.log(`   attempt ${attempt}: +${last.added} ~${last.modified} -${last.removed} | db total=${count}`);
+      console.log(
+        `   attempt ${attempt}: +${last.added} ~${last.modified} -${last.removed} | db total=${count}`,
+      );
       if (count > 0) break;
       await sleep(2500);
     }
@@ -77,9 +70,14 @@ async function main() {
     // FK integrity: every transaction points at an account of THIS item.
     const accountIds = new Set(item.accounts.map((a) => a.id));
     const sample = await prisma.transaction.findMany({ where: { account: { itemId } }, take: 500 });
-    assert(sample.every((t) => accountIds.has(t.accountId)), "every txn must belong to this item's accounts");
+    assert(
+      sample.every((t) => accountIds.has(t.accountId)),
+      "every txn must belong to this item's accounts",
+    );
     const withCategory = sample.filter((t) => t.pfcPrimary).length;
-    console.log(`   ${total} transactions · ${item.accounts.length} accounts · ${withCategory}/${sample.length} categorized · cursor ✓`);
+    console.log(
+      `   ${total} transactions · ${item.accounts.length} accounts · ${withCategory}/${sample.length} categorized · cursor ✓`,
+    );
 
     console.log("4) idempotency: re-sync and assert no duplicates…");
     const before = await txnCount(itemId);
@@ -92,15 +90,11 @@ async function main() {
     await items.removeItem(userId, itemId);
     assert((await prisma.plaidItem.count({ where: { userId } })) === 0, "item should be gone");
     assert((await txnCount(itemId)) === 0, "transactions should cascade-delete with the item");
-    await prisma.profile.delete({ where: { id: userId } }).catch(() => undefined);
 
-    console.log("\n✅ Phase 3 live Sandbox sync E2E passed");
+    console.log("\nPhase 3 Sandbox sync check passed");
   } finally {
-    await app.close();
+    await close();
   }
 }
 
-main().catch((err) => {
-  console.error("\n❌ SYNC E2E FAILED:", err);
-  process.exit(1);
-});
+if (require.main === module) checkSync().catch(sandboxFailure);

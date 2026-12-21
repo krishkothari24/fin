@@ -10,16 +10,12 @@
  *
  * Run: pnpm --filter @fin/api e2e:liabilities-recurring   (dev-shell sandbox must be disabled)
  */
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
+import { startSandbox, sandboxFailure } from "./sandbox-context";
 import { Prisma } from "@prisma/client";
-import { randomUUID } from "crypto";
-import { AppModule } from "../src/app.module";
 import { ItemsService } from "../src/items/items.service";
 import { LiabilitiesService } from "../src/liabilities/liabilities.service";
 import { LiabilitiesSyncService } from "../src/liabilities/liabilities-sync.service";
 import { PlaidService } from "../src/plaid/plaid.service";
-import { PrismaService } from "../src/prisma/prisma.service";
 import { RecurringService } from "../src/recurring/recurring.service";
 import { RecurringSyncService } from "../src/recurring/recurring-sync.service";
 import { SyncService } from "../src/sync/sync.service";
@@ -29,8 +25,8 @@ function assert(cond: unknown, msg: string): asserts cond {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, { logger: ["error", "warn"] });
+export async function checkLiabilitiesRecurring(start = startSandbox) {
+  const { app, userId, prisma, asUser, close } = await start();
   const plaid = app.get(PlaidService);
   const items = app.get(ItemsService);
   const sync = app.get(SyncService);
@@ -38,8 +34,6 @@ async function main() {
   const liabRead = app.get(LiabilitiesService);
   const recSync = app.get(RecurringSyncService);
   const recRead = app.get(RecurringService);
-  const prisma = app.get(PrismaService);
-  const userId = randomUUID();
 
   try {
     console.log("1) connect a sandbox item (Transactions + Investments + Liabilities)…");
@@ -62,7 +56,7 @@ async function main() {
     console.log("4) DB matches + read API totals cross-check…");
     const dbLiab = await prisma.liability.count({ where: { account: { item: { userId } } } });
     assert(dbLiab === liab.liabilities, `liabilities ${liab.liabilities} != db ${dbLiab}`);
-    const liabResp = await liabRead.listLiabilities(userId);
+    const liabResp = await asUser(userId, () => liabRead.listLiabilities(userId));
     assert(liabResp.liabilities.length === dbLiab, "liability DTO count mismatch");
     // totalDebt should equal the sum of the (non-hidden) liability accounts' balances.
     const rawDebt = (
@@ -95,11 +89,8 @@ async function main() {
       where: { account: { item: { userId } } },
     });
     assert(dbStreams === rec.streams, `streams ${rec.streams} != db ${dbStreams}`);
-    const recResp = await recRead.listRecurring(userId, { activeOnly: false });
-    assert(
-      recResp.inflows.length + recResp.outflows.length === dbStreams,
-      "recurring DTO count mismatch",
-    );
+    const recResp = await asUser(userId, () => recRead.listRecurring(userId, { activeOnly: false }));
+    assert(recResp.inflows.length + recResp.outflows.length === dbStreams, "recurring DTO count mismatch");
     assert(
       Number(recResp.totals.monthlyInflow) >= 0 && Number(recResp.totals.monthlyOutflow) >= 0,
       "monthly totals should be non-negative",
@@ -109,7 +100,7 @@ async function main() {
         `monthlyIn=${recResp.totals.monthlyInflow} monthlyOut=${recResp.totals.monthlyOutflow}`,
     );
     // activeOnly filter never returns more than the unfiltered set.
-    const activeResp = await recRead.listRecurring(userId, { activeOnly: true });
+    const activeResp = await asUser(userId, () => recRead.listRecurring(userId, { activeOnly: true }));
     assert(
       activeResp.inflows.length + activeResp.outflows.length <= dbStreams,
       "activeOnly should not exceed the full set",
@@ -118,7 +109,7 @@ async function main() {
     console.log("7) hidden-account exclusion drops its liability + debt…");
     const hideAcct = liabResp.liabilities[0];
     await prisma.account.update({ where: { id: hideAcct.accountId }, data: { isHidden: true } });
-    const afterHide = await liabRead.listLiabilities(userId);
+    const afterHide = await asUser(userId, () => liabRead.listLiabilities(userId));
     assert(
       afterHide.liabilities.every((l) => l.accountId !== hideAcct.accountId),
       "hidden account's liability should be excluded",
@@ -142,15 +133,11 @@ async function main() {
 
     console.log("9) purge…");
     await items.removeItem(userId, itemId);
-    await prisma.profile.delete({ where: { id: userId } }).catch(() => undefined);
 
-    console.log("\n✅ Phase 8 live liabilities + recurring E2E passed");
+    console.log("\nPhase 8 liabilities + recurring check passed");
   } finally {
-    await app.close();
+    await close();
   }
 }
 
-main().catch((err) => {
-  console.error("\n❌ LIABILITIES/RECURRING E2E FAILED:", err);
-  process.exit(1);
-});
+if (require.main === module) checkLiabilitiesRecurring().catch(sandboxFailure);

@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# The Prisma 6 CLI pins older releases of both. Keep migrations and
+# generation on patched dependencies until upgrading the Prisma client.
+overrides:
+  "@prisma/config>deepmerge-ts": "8.0.2"
+  "@prisma/config>effect": "3.22.6"
+  "glob@>=10 <14.0.6": "14.0.9"
+  "minimatch@>=7 <11.0.8": "11.0.13"

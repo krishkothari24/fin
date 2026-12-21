@@ -51,6 +51,7 @@ describe("toTransactionDto", () => {
         id: "d1",
         transactionId: row.id,
         note: "birthday gift",
+        dismissedTransfer: null,
         categoryOverride: "ENTERTAINMENT",
         tags: ["gift", "annual"],
         createdAt: new Date(),

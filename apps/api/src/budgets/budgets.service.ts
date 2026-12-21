@@ -1,3 +1,4 @@
+import { today } from "../calendar";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PLAID_PRIMARY_CATEGORIES, BudgetDto, BudgetsResponse } from "@fin/shared";
@@ -16,7 +17,7 @@ function monthRange(month: string): { start: string; end: string } {
 }
 
 function currentMonth(): string {
-  return new Date().toISOString().slice(0, 7);
+  return today().slice(0, 7);
 }
 
 @Injectable()
@@ -68,7 +69,9 @@ export class BudgetsService {
     const { start, end } = monthRange(currentMonth());
     const spend = await this.aggregations.spendingByCategory(userId, start, end);
     const spent = new Prisma.Decimal(spend.find((s) => s.category === category)?.amount ?? ZERO);
-    const percentUsed = row.monthlyLimit.isZero() ? 0 : spent.dividedBy(row.monthlyLimit).times(100).toNumber();
+    const percentUsed = row.monthlyLimit.isZero()
+      ? 0
+      : spent.dividedBy(row.monthlyLimit).times(100).toNumber();
 
     return {
       category: row.category,

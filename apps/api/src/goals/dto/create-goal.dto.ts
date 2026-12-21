@@ -1,5 +1,14 @@
 import { GoalKind } from "@fin/shared";
-import { IsIn, IsISO8601, IsNumberString, IsOptional, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
+import {
+  IsIn,
+  IsISO8601,
+  Matches,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 const GOAL_KINDS: GoalKind[] = ["savings", "debt_payoff"];
 
@@ -12,10 +21,11 @@ export class CreateGoalDto {
   @IsIn(GOAL_KINDS)
   kind!: GoalKind;
 
-  @IsNumberString()
+  @Matches(/^(?!0+(?:\.0+)?$)\d{1,15}(?:\.\d{1,2})?$/)
   targetAmount!: string;
 
   @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsISO8601({ strict: true }, { message: "targetDate must be YYYY-MM-DD" })
   targetDate?: string;
 
@@ -24,7 +34,7 @@ export class CreateGoalDto {
   linkedAccountId?: string;
 
   @IsOptional()
-  @IsNumberString()
+  @Matches(/^\d{1,15}(?:\.\d{1,4})?$/)
   currentAmountOverride?: string;
 
   @IsOptional()

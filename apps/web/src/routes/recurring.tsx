@@ -3,8 +3,8 @@ import type { RecurringStreamDto } from "@fin/shared";
 import { useRecurring } from "@/lib/queries";
 import { directionalAmount, formatDate, formatMoney } from "@/lib/format";
 
-function StreamRow({ stream, currency }: { stream: RecurringStreamDto; currency: string }) {
-  const { text, color } = directionalAmount(stream.averageAmount ?? "0", stream.currency ?? currency, stream.direction);
+function StreamRow({ stream }: { stream: RecurringStreamDto }) {
+  const { text, color } = directionalAmount(stream.monthlyEstimate ?? "0", stream.currency, stream.direction);
   return (
     <div className="flex items-center justify-between gap-3 border-b border-white/[0.03] px-5 py-3.5 last:border-b-0">
       <div className="min-w-0">
@@ -21,7 +21,9 @@ function StreamRow({ stream, currency }: { stream: RecurringStreamDto; currency:
           {stream.predictedNextDate && ` · Next ${formatDate(stream.predictedNextDate)}`}
         </div>
       </div>
-      <div className={`tabular-nums shrink-0 text-[13.5px] font-semibold ${color}`}>{text}/mo</div>
+      <div className={`tabular-nums shrink-0 text-[13.5px] font-semibold ${color}`}>
+        {stream.monthlyEstimate ? text + "/mo" : "Unknown"}
+      </div>
     </div>
   );
 }
@@ -33,10 +35,12 @@ export function RecurringRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[18px] flex items-start justify-between gap-4">
+      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Recurring</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">Subscriptions, bills, and paychecks Plaid detected.</p>
+          <p className="mt-[3px] text-[13px] text-text-muted">
+            Active USD estimates from linked accounts and repeated statement entries.
+          </p>
         </div>
         <label className="flex shrink-0 items-center gap-2 text-[12.5px] font-medium text-text-secondary">
           <input
@@ -56,7 +60,7 @@ export function RecurringRoute() {
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
             <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
               <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Monthly inflow
+                Monthly inflow · USD
               </div>
               <div className="tabular-nums mt-1.5 text-[22px] font-bold text-success">
                 {formatMoney(data.totals.monthlyInflow, currency)}
@@ -64,7 +68,7 @@ export function RecurringRoute() {
             </div>
             <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
               <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Monthly outflow
+                Monthly outflow · USD
               </div>
               <div className="tabular-nums mt-1.5 text-[22px] font-bold text-danger">
                 {formatMoney(data.totals.monthlyOutflow, currency)}
@@ -72,7 +76,7 @@ export function RecurringRoute() {
             </div>
           </div>
 
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4">
             <div className="rounded-[14px] border border-border-subtle bg-surface">
               <div className="border-b border-white/[0.06] px-5 py-3.5 text-[12.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
                 Inflows
@@ -80,7 +84,7 @@ export function RecurringRoute() {
               {data.inflows.length === 0 ? (
                 <p className="px-5 py-8 text-center text-[12.5px] text-text-faint">No inflow streams.</p>
               ) : (
-                data.inflows.map((s) => <StreamRow key={s.id} stream={s} currency={currency} />)
+                data.inflows.map((s) => <StreamRow key={s.id} stream={s} />)
               )}
             </div>
             <div className="rounded-[14px] border border-border-subtle bg-surface">
@@ -90,7 +94,7 @@ export function RecurringRoute() {
               {data.outflows.length === 0 ? (
                 <p className="px-5 py-8 text-center text-[12.5px] text-text-faint">No outflow streams.</p>
               ) : (
-                data.outflows.map((s) => <StreamRow key={s.id} stream={s} currency={currency} />)
+                data.outflows.map((s) => <StreamRow key={s.id} stream={s} />)
               )}
             </div>
           </div>

@@ -17,10 +17,14 @@ export function ManualAssetsWidget() {
         {data && (
           <div className="flex gap-5 text-[12px] text-text-muted">
             <span>
-              Assets <b className="tabular-nums text-success">{formatMoney(data.totals.assetsValue, currency)}</b>
+              Assets{" "}
+              <b className="tabular-nums text-success">{formatMoney(data.totals.assetsValue, currency)}</b>
             </span>
             <span>
-              Liabilities <b className="tabular-nums text-danger">{formatMoney(data.totals.liabilitiesValue, currency)}</b>
+              Liabilities{" "}
+              <b className="tabular-nums text-danger">
+                {formatMoney(data.totals.liabilitiesValue, currency)}
+              </b>
             </span>
           </div>
         )}
@@ -42,7 +46,7 @@ export function ManualAssetsWidget() {
                   item.kind === "liability" ? "text-danger" : "text-text-primary"
                 }`}
               >
-                {formatMoney(item.currentValue, item.currency ?? currency)}
+                {formatMoney(item.currentValue, item.currency)}
               </div>
             </div>
           ))}

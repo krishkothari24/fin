@@ -14,6 +14,6 @@ import { InvestmentsSyncService } from "./investments-sync.service";
   imports: [PlaidModule],
   controllers: [InvestmentsController],
   providers: [InvestmentsService, InvestmentsSyncService],
-  exports: [InvestmentsSyncService],
+  exports: [InvestmentsSyncService, InvestmentsService],
 })
 export class InvestmentsModule {}

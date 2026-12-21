@@ -6,19 +6,14 @@ Guidance for Claude Code working in this repo. Keep it short; deep detail lives 
 
 ## What this is
 
-A **multi-tenant, read-only financial dashboard SaaS**. Users connect bank / credit /
-investment accounts via **Plaid** and see aggregated net worth, balances, transactions,
-spending, cash flow, holdings, liabilities, recurring streams, budgets, and goals — plus
-manually-tracked, off-platform assets/liabilities for anything Plaid can't see. Both
-`apps/api` (NestJS) and `apps/web` (Vite + React) are real and live; backend logic is
-verified with live Plaid Sandbox E2E scripts, frontend flows with Playwright against a real
-Supabase-authenticated session (see Gotcha 9).
+Fin is a local-first, multi-tenant personal finance application. Start with [README.md](README.md).
+The API serves a private loopback stack with fictional and personal profiles. Hosted mode
+uses Supabase Auth and Plaid. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Hard product constraints (they shape every decision):
-- **Read-only.** No trade execution, no moving money.
-- **No AI / no ML.** All "intelligence" is deterministic aggregation. Plaid returns
-  categories, account types, and recurring streams — never add a model to categorize.
-- **Multi-tenant.** Every row belongs to a user; user A must never see user B's data.
+- Read-only financial integrations. No trade execution or money movement.
+- Local Ollama may propose typed, read-only question filters. All totals, categories,
+  evidence and simulations stay deterministic. Never send database rows to the model.
+- Every private record belongs to a user. Use the request-scoped Prisma client for user reads and writes.
 
 Phases 1–13 are complete. See STATE.md §2 (phases 1–8), §22–25 (phases 9–12: manual
 assets/liabilities, budgets, transaction notes/tags/splits, goals), and §27 (phase 13: go-live
@@ -31,13 +26,23 @@ pnpm workspace monorepo. `apps/api` (`@fin/api`) and `apps/web` (`@fin/web`) bot
 
 - `apps/api/src/<domain>/` — one NestJS module per domain (controller + service + mappers/DTOs).
   Modules: `plaid items sync accounts transactions aggregations dashboard investments
-  liabilities recurring manual-assets budgets goals` plus infra (`config crypto auth prisma
+  liabilities recurring manual-assets budgets goals local imports advisor alerts` plus infra (`config crypto auth prisma
   health observability`).
 - See `apps/web/CLAUDE.md` for frontend-specific conventions (new pages, dashboard widgets, forms).
 
 ## Commands (run from repo root)
 
 ```bash
+pnpm local:start      # offline background mode, stop with pnpm local:stop
+pnpm local:status     # active local mode, database and model configuration
+pnpm local:backup     # encrypted archive and isolated restore verification
+pnpm local:postgres   # optional private PostgreSQL 16 tools
+pnpm local:upgrade    # stopped local 14/15 to private 16, see SECURITY.md
+pnpm local:plaid      # interactive credential setup, see CREDENTIALS.md
+pnpm local:connected  # explicitly opt into Plaid, separate Sandbox user
+pnpm local            # foreground Postgres + API + web, no .env needed
+pnpm test:ai          # optional live on-device model checks on the sample profile
+pnpm test:local       # disposable database + Playwright + recovery test
 pnpm api:build        # builds @fin/shared FIRST, then @fin/api  (always use this order)
 pnpm api:dev          # watch mode → http://localhost:3000/api/health
 pnpm --filter @fin/web dev               # Vite dev server → http://localhost:5173
@@ -99,16 +104,7 @@ pnpm --filter @fin/api e2e:<phase>       # sandbox|sync|read|dashboard|rls|harde
    `prisma migrate deploy` instead (no shadow DB involved) — see any `phase9`+ migration folder
    for the exact guarded-RLS-block template to copy.
 
-9. **Verifying an authenticated web flow?** The sign-up form's email validation rejects
-   made-up domains (`@example.com`, `@krishtest.dev`, etc. all bounce with "email address is
-   invalid") — don't burn time finding a domain that passes. Instead, mint a confirmed user
-   directly via the Supabase Admin API (`POST {SUPABASE_URL}/auth/v1/admin/users` with
-   `SUPABASE_SECRET_KEY`, `email_confirm: true`), exchange credentials for a session
-   (`POST /auth/v1/token?grant_type=password` with `SUPABASE_PUBLISHABLE_KEY`), then inject
-   that session into `localStorage` under `sb-<project-ref>-auth-token` (JSON-stringified)
-   before navigating in Playwright. Delete the user via the same Admin API when done — it does
-   **not** cascade-delete the app's `profiles` row, so purge that separately too
-   (`prisma.profile.delete`, which cascades to everything else via FKs).
+9. **Testing a signed-in flow.** Run `pnpm test:local` first. It covers browser sign-in with a temporary signing key and mock identity provider, authenticated API calls, private local workspaces and database role checks. For approved live staging work use a dedicated test identity. The optional [administrator utility](docs/CREDENTIALS.md#optional-developer-utility) is separate from the application. Keep keys and passwords out of logs and command-line arguments. Supabase identity deletion does not cascade into application profiles. Follow the data-deletion agreement below.
 
 ## Conventions
 

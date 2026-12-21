@@ -1,3 +1,5 @@
+import { AdvisorModule } from "./advisor/advisor.module";
+import { ImportsModule } from "./imports/imports.module";
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
@@ -56,6 +58,8 @@ import { ObservabilityModule } from "./observability/observability.module";
     ManualAssetsModule,
     BudgetsModule,
     GoalsModule,
+    ImportsModule,
+    AdvisorModule,
   ],
   providers: [
     // Global rate-limit guard. Runs ahead of the auth guard; @SkipThrottle exempts

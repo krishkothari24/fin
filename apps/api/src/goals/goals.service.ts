@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { GoalDto } from "@fin/shared";
 import { PrismaService } from "../prisma/prisma.service";
@@ -23,7 +23,7 @@ export class GoalsService {
 
   async create(userId: string, dto: CreateGoalDto): Promise<GoalDto> {
     await this.ensureProfile(userId);
-    if (dto.linkedAccountId) await this.assertAccountOwned(userId, dto.linkedAccountId);
+    if (dto.linkedAccountId) await this.assertAccountOwned(userId, dto.linkedAccountId, dto.kind);
 
     const created = await this.prisma.goal.create({
       data: {
@@ -34,7 +34,7 @@ export class GoalsService {
         targetDate: dto.targetDate ? new Date(`${dto.targetDate}T00:00:00.000Z`) : undefined,
         linkedAccountId: dto.linkedAccountId,
         currentAmountOverride:
-          dto.currentAmountOverride !== undefined ? new Prisma.Decimal(dto.currentAmountOverride) : undefined,
+          dto.currentAmountOverride != null ? new Prisma.Decimal(dto.currentAmountOverride) : undefined,
         notes: dto.notes,
       },
       include: INCLUDE,
@@ -43,8 +43,9 @@ export class GoalsService {
   }
 
   async update(userId: string, id: string, dto: UpdateGoalDto): Promise<GoalDto> {
-    await this.findOwned(userId, id);
-    if (dto.linkedAccountId) await this.assertAccountOwned(userId, dto.linkedAccountId);
+    const current = await this.findOwned(userId, id);
+    const linked = dto.linkedAccountId === undefined ? current.linkedAccountId : dto.linkedAccountId;
+    if (linked) await this.assertAccountOwned(userId, linked, dto.kind ?? current.kind);
 
     const updated = await this.prisma.goal.update({
       where: { id },
@@ -52,11 +53,15 @@ export class GoalsService {
         name: dto.name,
         kind: dto.kind,
         targetAmount: dto.targetAmount !== undefined ? new Prisma.Decimal(dto.targetAmount) : undefined,
-        targetDate: dto.targetDate ? new Date(`${dto.targetDate}T00:00:00.000Z`) : undefined,
+        targetDate: dto.targetDate
+          ? new Date(`${dto.targetDate}T00:00:00.000Z`)
+          : dto.targetDate === null
+            ? null
+            : undefined,
         // An empty string explicitly unlinks; undefined leaves it untouched.
         linkedAccountId: dto.linkedAccountId === "" ? null : dto.linkedAccountId,
         currentAmountOverride:
-          dto.currentAmountOverride !== undefined ? new Prisma.Decimal(dto.currentAmountOverride) : undefined,
+          dto.currentAmountOverride != null ? new Prisma.Decimal(dto.currentAmountOverride) : undefined,
         notes: dto.notes,
       },
       include: INCLUDE,
@@ -76,9 +81,12 @@ export class GoalsService {
   }
 
   /** Linking someone else's account would leak their balance into this user's goal progress. */
-  private async assertAccountOwned(userId: string, accountId: string): Promise<void> {
+  private async assertAccountOwned(userId: string, accountId: string, kind: string): Promise<void> {
     const account = await this.prisma.account.findFirst({ where: { id: accountId, item: { userId } } });
     if (!account) throw new NotFoundException("Account not found");
+    const kinds = kind === "debt_payoff" ? ["credit", "loan"] : ["depository", "investment"];
+    if (!kinds.includes(account.type))
+      throw new BadRequestException("Choose a matching account for this goal.");
   }
 
   private async ensureProfile(userId: string): Promise<void> {

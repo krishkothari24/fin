@@ -1,15 +1,5 @@
-import {
-  Body,
-  Controller,
-  Headers,
-  HttpCode,
-  Logger,
-  Post,
-  RawBodyRequest,
-  Req,
-} from "@nestjs/common";
+import { Body, Controller, Headers, HttpCode, Logger, Post, RawBodyRequest, Req } from "@nestjs/common";
 import { SkipThrottle } from "@nestjs/throttler";
-import { Prisma } from "@prisma/client";
 import { Request } from "express";
 import { Public } from "../auth/public.decorator";
 import { PrismaOwnerService } from "../prisma/prisma-owner.service";
@@ -27,17 +17,13 @@ interface PlaidWebhookBody {
 /**
  * Receives Plaid webhooks. Public (no JWT) — Plaid can't send a Supabase token —
  * but every request is signature-verified against Plaid's signing key before we
- * act on it. Always returns 200 quickly; the real work is enqueued.
+ * act on it. Queue and upstream verification failures remain retryable.
  *
  * SkipThrottle: Plaid controls delivery (and legitimately retries); signature
  * verification — not rate limiting — is what guards this endpoint.
  *
- * Uses PrismaOwnerService (bypasses RLS), not the request-scoped PrismaService:
- * Plaid tells us only its own `item_id`, never our internal `userId`, so
- * resolving "which item is this" is exactly the kind of not-yet-user-scoped
- * lookup PrismaOwnerService exists for — consistent with the sync engines
- * these webhooks enqueue work for, which also run on PrismaOwnerService (see
- * QueueService).
+ * Hosted dispatch can see only provider identifiers, record a sanitized
+ * audit event and mark a connection as needing login.
  */
 @Public()
 @SkipThrottle()
@@ -58,6 +44,7 @@ export class PlaidWebhookController {
     @Headers("plaid-verification") verification: string | undefined,
     @Body() body: PlaidWebhookBody,
   ): Promise<{ ok: boolean }> {
+    if (process.env.FIN_BANK_SYNC === "off") return { ok: false };
     const raw = req.rawBody;
     if (!raw) {
       this.logger.error("rawBody unavailable — cannot verify webhook (is rawBody enabled?)");
@@ -66,18 +53,26 @@ export class PlaidWebhookController {
 
     const valid = await this.verifier.verify(verification, raw);
     if (!valid) {
-      this.logger.warn(`rejected unverified webhook: ${body?.webhook_type}/${body?.webhook_code}`);
+      this.logger.warn("Rejected an unverified webhook.");
       return { ok: false };
     }
 
+    if (
+      typeof body?.item_id !== "string" ||
+      !body.item_id ||
+      typeof body?.webhook_type !== "string" ||
+      typeof body?.webhook_code !== "string"
+    )
+      return { ok: false };
     // Audit trail (best-effort — never let logging failure drop the webhook).
     await this.prisma.webhookEvent
       .create({
+        select: { id: true },
         data: {
           itemId: body.item_id ?? null,
           webhookType: body.webhook_type,
           webhookCode: body.webhook_code,
-          payload: body as unknown as Prisma.InputJsonValue,
+          payload: { loginRequired: body.error?.error_code === "ITEM_LOGIN_REQUIRED" },
         },
       })
       .catch(() => undefined);
@@ -91,7 +86,10 @@ export class PlaidWebhookController {
 
     // Transactions: new/updated transactions to pull, or recurring streams changed.
     if (webhook_type === "TRANSACTIONS") {
-      const item = await this.prisma.plaidItem.findUnique({ where: { plaidItemId: item_id } });
+      const item = await this.prisma.plaidItem.findUnique({
+        where: { plaidItemId: item_id, source: "plaid" },
+        select: { id: true },
+      });
       if (!item) return;
       if (webhook_code === "SYNC_UPDATES_AVAILABLE") await this.queue.enqueueSync(item.id);
       else if (webhook_code === "RECURRING_TRANSACTIONS_UPDATE") {
@@ -102,14 +100,20 @@ export class PlaidWebhookController {
 
     // Investments: holdings changed, or new/updated investment transactions are ready.
     if (webhook_type === "HOLDINGS" || webhook_type === "INVESTMENTS_TRANSACTIONS") {
-      const item = await this.prisma.plaidItem.findUnique({ where: { plaidItemId: item_id } });
+      const item = await this.prisma.plaidItem.findUnique({
+        where: { plaidItemId: item_id, source: "plaid" },
+        select: { id: true },
+      });
       if (item) await this.queue.enqueueInvestmentsSync(item.id);
       return;
     }
 
     // Liabilities: card / loan detail updated (webhook_code DEFAULT_UPDATE).
     if (webhook_type === "LIABILITIES") {
-      const item = await this.prisma.plaidItem.findUnique({ where: { plaidItemId: item_id } });
+      const item = await this.prisma.plaidItem.findUnique({
+        where: { plaidItemId: item_id, source: "plaid" },
+        select: { id: true },
+      });
       if (item) await this.queue.enqueueLiabilitiesSync(item.id);
       return;
     }
@@ -117,7 +121,7 @@ export class PlaidWebhookController {
     if (webhook_type === "ITEM" && webhook_code === "ERROR") {
       if (body.error?.error_code === "ITEM_LOGIN_REQUIRED") {
         await this.prisma.plaidItem.updateMany({
-          where: { plaidItemId: item_id },
+          where: { plaidItemId: item_id, source: "plaid" },
           data: { status: "login_required" },
         });
       }

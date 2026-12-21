@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { AuthUser } from "../auth/supabase-jwt.guard";
 import { GoalsService } from "./goals.service";
@@ -21,12 +21,12 @@ export class GoalsController {
   }
 
   @Patch(":id")
-  update(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: UpdateGoalDto) {
+  update(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() dto: UpdateGoalDto) {
     return this.goals.update(user.id, id, dto);
   }
 
   @Delete(":id")
-  remove(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
     return this.goals.remove(user.id, id);
   }
 }

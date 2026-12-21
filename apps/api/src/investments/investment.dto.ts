@@ -5,6 +5,7 @@ export function toSecurityDto(s: Security): SecurityDto {
   return {
     id: s.id,
     tickerSymbol: s.tickerSymbol,
+    isCashEquivalent:s.isCashEquivalent,
     name: s.name,
     type: s.type,
     closePrice: s.closePrice?.toString() ?? null,
@@ -15,13 +16,13 @@ export function toSecurityDto(s: Security): SecurityDto {
 /** Map a holding (+ its security) to the API DTO, computing market value gain/loss. */
 export function toHoldingDto(h: Holding & { security: Security }): HoldingDto {
   const value = h.institutionValue;
-  const gainLoss =
-    value != null && h.costBasis != null ? new Prisma.Decimal(value).minus(h.costBasis) : null;
+  const gainLoss = value != null && h.costBasis != null ? new Prisma.Decimal(value).minus(h.costBasis) : null;
   return {
     id: h.id,
+    priceDate: h.institutionPriceAsOf?.toISOString().slice(0, 10) ?? null,
     accountId: h.accountId,
     security: toSecurityDto(h.security),
-    quantity: h.quantity.toString(),
+    quantity: h.quantity?.toString() ?? null,
     institutionPrice: h.institutionPrice?.toString() ?? null,
     value: value?.toString() ?? null,
     costBasis: h.costBasis?.toString() ?? null,
@@ -36,13 +37,11 @@ export function toInvestmentTransactionDto(
   return {
     id: t.id,
     accountId: t.accountId,
-    security: t.security
-      ? { tickerSymbol: t.security.tickerSymbol, name: t.security.name }
-      : null,
+    security: t.security ? { tickerSymbol: t.security.tickerSymbol, name: t.security.name } : null,
     type: t.type,
     subtype: t.subtype,
     quantity: t.quantity?.toString() ?? null,
-    amount: t.amount.toString(),
+    amount: t.amount?.toString() ?? null,
     price: t.price?.toString() ?? null,
     fees: t.fees?.toString() ?? null,
     date: t.date.toISOString().slice(0, 10),

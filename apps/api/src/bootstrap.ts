@@ -12,38 +12,9 @@ import { configureLogging } from "./observability/structured-logger";
  * shutdown. Factored out of main.ts so the hardening E2E boots a byte-identical
  * app and can assert these behaviours over real HTTP.
  */
-/**
- * Secrets `env.validation.ts` intentionally leaves optional (so local dev / CI
- * health checks can boot without them) but that a real production deploy must
- * never be missing — a misconfigured Render env should fail the deploy, not
- * fail silently in front of a real user's first Plaid link.
- */
-const REQUIRED_IN_PRODUCTION = [
-  "DATABASE_URL",
-  "DIRECT_URL",
-  "SUPABASE_URL",
-  "SUPABASE_PUBLISHABLE_KEY",
-  "SUPABASE_SECRET_KEY",
-  "PLAID_CLIENT_ID",
-  "PLAID_SECRET",
-  "ENCRYPTION_KEY",
-  "CORS_ORIGINS",
-] as const;
-
-function assertProductionSecrets(config: ConfigService, nodeEnv: string): void {
-  if (nodeEnv !== "production") return;
-  const missing = REQUIRED_IN_PRODUCTION.filter((key) => !config.get<string>(key));
-  if (missing.length > 0) {
-    throw new Error(
-      `Refusing to start in production with missing env vars: ${missing.join(", ")}`,
-    );
-  }
-}
-
 export function applyHardening(app: INestApplication): void {
   const config = app.get(ConfigService);
   const nodeEnv = config.get<string>("NODE_ENV", "development");
-  assertProductionSecrets(config, nodeEnv);
 
   // JSON logs on hosts that aggregate stdout (prod default); pretty lines locally.
   configureLogging(config.get<boolean>("LOG_JSON") ?? nodeEnv === "production");
@@ -55,9 +26,10 @@ export function applyHardening(app: INestApplication): void {
   // Runs first for every request: assigns/echoes x-request-id, opens the
   // AsyncLocalStorage scope, and writes one access-log line on response finish.
   const requestContext = new RequestContextMiddleware();
-  app.use((req: Request, res: Response, next: NextFunction) =>
-    requestContext.use(req, res, next),
-  );
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.toLowerCase().startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
+    requestContext.use(req, res, next);
+  });
 
   // Security response headers (nosniff, HSTS, frameguard, no x-powered-by, …).
   app.use(helmet());
@@ -81,9 +53,7 @@ export function applyHardening(app: INestApplication): void {
     });
   }
 
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
-  );
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
 
   // Flush pg-boss + Prisma cleanly on SIGTERM (Render sends it on redeploy).
   app.enableShutdownHooks();

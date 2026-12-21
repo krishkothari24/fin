@@ -1,55 +1,63 @@
-import { useMemo } from "react";
-import { useDashboardConfig, useSpending } from "@/lib/queries";
-import { formatMoney } from "@/lib/format";
-import { EmptyRow, WidgetCard, WidgetEyebrow, WidgetSkeletonRows } from "./widget-card";
+import { Link } from "react-router";
+import { ArrowUpRight } from "lucide-react";
+import { currentMonth, money, monthName } from "@/lib/format";
+import { categoryLabel } from "@/lib/schemas/budget";
+import { useReview } from "@/lib/queries";
 
-function last30DaysRange() {
-  const end = new Date();
-  const start = new Date();
-  start.setDate(end.getDate() - 30);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { startDate: iso(start), endDate: iso(end) };
-}
-
-export function SpendingWidget() {
-  const { startDate, endDate } = useMemo(last30DaysRange, []);
-  const { data, isLoading } = useSpending(startDate, endDate);
-  const { data: config } = useDashboardConfig();
-  const currency = config?.currency ?? "USD";
-
-  const categories = data ?? [];
-  const max = categories.length ? Number(categories[0].amount) : 0;
-
+import { palette } from "@/lib/palette";
+export function SpendingWidget({ month = currentMonth() }: { month?: string }) {
+  const { data } = useReview(month);
+  const cats = data?.categories.filter((c) => Number(c.amount) !== 0) ?? [];
+  const total = cats.reduce((s, c) => s + Math.max(0, Number(c.amount)), 0);
   return (
-    <WidgetCard>
-      <div className="mb-3.5 flex items-center justify-between">
-        <WidgetEyebrow>Spending by Category</WidgetEyebrow>
-        <span className="text-[11px] text-text-faint">Last 30 days</span>
+    <section className="panel h-full p-5">
+      <div className="panel-title">
+        <h2>Spending by category</h2>
+        <Link className="text-link" to={"/spending?month=" + month}>
+          Details <ArrowUpRight size={14} />
+        </Link>
       </div>
-      {isLoading ? (
-        <WidgetSkeletonRows count={5} />
-      ) : categories.length === 0 ? (
-        <EmptyRow>No spending in the last 30 days.</EmptyRow>
+      <p className="muted">
+        {monthName(month)} · {money(data?.current.outflow ?? 0)} net spending
+      </p>
+      {cats.length > 0 ? (
+        <>
+          <div className="my-5 flex h-3 gap-0.5 overflow-hidden rounded-md">
+            {cats.map((c, i) => (
+              <div
+                title={categoryLabel(c.category)}
+                key={c.category}
+                style={{
+                  background: palette[i % palette.length],
+                  width: (total ? (Math.max(0, Number(c.amount)) / total) * 100 : 0) + "%",
+                }}
+              />
+            ))}
+          </div>
+          {cats.slice(0, 7).map((c, i) => (
+            <Link
+              className="row py-2 text-text-secondary-strong hover:text-accent"
+              key={c.category}
+              to={
+                "/transactions?report=expense&category=" +
+                encodeURIComponent(c.category) +
+                "&start=" +
+                data!.start +
+                "&end=" +
+                data!.end
+              }
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <span className="dot" style={{ background: palette[i % palette.length] }} />
+                {categoryLabel(c.category)}
+              </span>
+              <span className="font-medium">{money(c.amount)}</span>
+            </Link>
+          ))}
+        </>
       ) : (
-        <div className="flex flex-col gap-3">
-          {categories.map((cat) => {
-            const pct = max > 0 ? Math.round((Number(cat.amount) / max) * 100) : 0;
-            return (
-              <div key={cat.category}>
-                <div className="mb-1 flex justify-between text-[12.5px]">
-                  <span className="text-text-secondary-strong">{cat.category}</span>
-                  <span className="tabular-nums font-semibold text-text-primary">
-                    {formatMoney(cat.amount, currency)}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <p className="muted mt-3">No posted spending.</p>
       )}
-    </WidgetCard>
+    </section>
   );
 }

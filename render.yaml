@@ -1,49 +1,95 @@
-# Render Blueprint for apps/api. Import this repo at https://dashboard.render.com/blueprints
-# and Render will read this file automatically. `sync: false` vars must be filled in manually
-# in the Render dashboard after creation (never commit real secret values here).
-#
-# Free plan sleeps after ~15 min of no traffic (cold start on next request, pg-boss cron pauses
-# while asleep) — see docs/SECURITY.md and TODO.md's deploy roadmap for the tradeoffs.
+# Import this Blueprint only after provisioning a dedicated Supabase project.
+# First deployment uses statement imports. See docs/DEPLOYMENT.md to enable Plaid.
 services:
-  - type: web
-    name: fin-api
+  - type: worker
+    name: fin-worker
     runtime: node
-    plan: free
-    # Working directory is the repo root (pnpm workspace) — do not set rootDir, it breaks the
-    # workspace symlink to @fin/shared that `pnpm api:build` depends on.
-    buildCommand: pnpm install --frozen-lockfile && pnpm api:build
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm api:build
     startCommand: node apps/api/dist/main.js
-    healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "24"
       - key: NODE_ENV
         value: production
-      - key: TRUST_PROXY
-        value: "1"
-      - key: PORT
-        value: "3000"
-      - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
-        sync: false
-      - key: SUPABASE_SECRET_KEY
-        sync: false
-      # Must be set explicitly to "sandbox" or "production" — no default, so a real
-      # go-live deploy can't silently keep hitting Plaid Sandbox.
-      - key: PLAID_ENV
-        sync: false
-      - key: PLAID_CLIENT_ID
-        sync: false
-      - key: PLAID_SECRET
-        sync: false
-      - key: PLAID_WEBHOOK_URL
+      - key: FIN_PROCESS_ROLE
+        value: worker
+      - key: FIN_BANK_SYNC
+        value: "off"
+      # Session pooler, login fin_worker. Never use postgres here.
+      - key: QUEUE_DATABASE_URL
         sync: false
       - key: ENCRYPTION_KEY
         sync: false
+  - type: web
+    name: fin-api
+    runtime: node
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm api:build
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: FIN_PROCESS_ROLE
+        value: api
+      - key: FIN_BANK_SYNC
+        value: "off"
+      # Session pooler, login fin_dispatch. Never use postgres here.
+      - key: QUEUE_DATABASE_URL
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: FIN_MEMBER_IDS
+        sync: false
+      - key: FIN_AI_BUDGET_CENTS
+        value: "200"
       - key: CORS_ORIGINS
         sync: false
-      - key: SENTRY_DSN
+  - type: web
+    name: fin-web
+    runtime: static
+    autoDeployTrigger: "off"
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm web:build
+    staticPublishPath: ./apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VITE_BANK_SYNC
+        value: "off"
+      - key: VITE_API_BASE_URL
         sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"

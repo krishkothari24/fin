@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const MONEY_REGEX = /^\d+(\.\d{1,2})?$/;
+const MONEY_REGEX = /^-?\d+(\.\d{1,4})?$/;
 
 export const splitLineSchema = z.object({
   amount: z.string().trim().regex(MONEY_REGEX, "Enter a valid amount"),

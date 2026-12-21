@@ -1,63 +1,138 @@
-import { NavLink } from "react-router";
-import { useAuth } from "@/providers/auth-provider";
+import { NavLink, Link } from "react-router";
+import {
+  LayoutDashboard,
+  NotebookText,
+  Landmark,
+  ArrowLeftRight,
+  ChartPie,
+  ChartNoAxesCombined,
+  Wallet,
+  CreditCard,
+  RefreshCw,
+  Target,
+  Settings,
+  Layers,
+  ArrowUpDown,
+  LogOut,
+  ChartSpline,
+  ArrowRight,
+  ShieldCheck,
+  LockKeyhole,
+  Sparkles,
+  FileUp,
+  type LucideIcon,
+} from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { isLocal } from "@/lib/local";
 
-const NAV_ITEMS = [
-  { label: "Dashboard", to: "/" },
-  { label: "Accounts", to: "/accounts" },
-  { label: "Transactions", to: "/transactions" },
-  { label: "Net Worth", to: "/net-worth" },
-  { label: "Spending", to: "/spending" },
-  { label: "Cash Flow", to: "/cash-flow" },
-  { label: "Investments", to: "/investments" },
-  { label: "Liabilities", to: "/liabilities" },
-  { label: "Recurring", to: "/recurring" },
-  { label: "Assets & Liabilities", to: "/manual-assets" },
-  { label: "Budgets", to: "/budgets" },
-  { label: "Goals", to: "/goals" },
-  { label: "Settings", to: "/settings" },
+const groups: [string, [string, string, LucideIcon][]][] = [
+  [
+    "",
+    [
+      ["Overview", "/", LayoutDashboard],
+      ["Accounts", "/accounts", Landmark],
+      ["Transactions", "/transactions", ArrowLeftRight],
+      ["Investments", "/investments", ChartNoAxesCombined],
+      ["Ask Fin", "/ask", Sparkles],
+    ],
+  ],
+  [
+    "Insights",
+    [
+      ["Monthly report", "/report", NotebookText],
+      ["Net worth", "/net-worth", ChartSpline],
+      ["Spending", "/spending", ChartPie],
+      ["Cash flow", "/cash-flow", ArrowUpDown],
+      ["Recurring", "/recurring", RefreshCw],
+    ],
+  ],
+  [
+    "Planning",
+    [
+      ["Budgets", "/budgets", Wallet],
+      ["Goals", "/goals", Target],
+      ["Liabilities", "/liabilities", CreditCard],
+      ["Manual assets", "/manual-assets", Layers],
+    ],
+  ],
 ];
-
-export function Sidebar() {
-  const { session } = useAuth();
-  const email = session?.user.email ?? "";
-  const initials = email.slice(0, 2).toUpperCase();
-
+export function Brand() {
   return (
-    <aside className="flex h-screen w-[248px] shrink-0 flex-col border-r border-border-subtle bg-bg-sidebar">
-      <div className="flex items-center gap-2 px-5 py-5">
-        <span className="relative flex h-[26px] w-[26px] items-center justify-center rounded-full bg-accent">
-          <span className="h-2 w-2 rotate-45 rounded-[1.5px] bg-bg" />
-        </span>
-        <span className="text-[16px] font-bold text-text-primary">fin</span>
+    <Link to="/" className="inline-flex items-center gap-2.5 text-[24px] font-bold tracking-[-.06em]">
+      <img src="/favicon.svg" alt="" width={30} height={30} />
+      Fin
+    </Link>
+  );
+}
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { session, signOut } = useAuth();
+  const sample = isLocal && session?.user.email === "Sample data";
+  return (
+    <aside
+      className="sidebar"
+      onClick={(e) => {
+        if ((e.target as Element).closest("a")) onNavigate?.();
+      }}
+    >
+      <div className="flex items-center justify-between px-3 pt-1 pb-5">
+        <Brand />
+        {isLocal && (
+          <span className="flex items-center gap-1 text-[11px] text-text-muted">
+            <ShieldCheck size={13} />
+            {session?.user.localPlaid === "sandbox"
+              ? "Sandbox"
+              : session?.user.localPlaid
+                ? "Local + Plaid"
+                : "Local"}
+          </span>
+        )}
       </div>
-
-      <nav className="flex flex-1 flex-col gap-0.5 px-3">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.label}
-            to={item.to}
-            end={item.to === "/"}
-            className={({ isActive }) =>
-              `rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
-                isActive
-                  ? "bg-accent/10 text-accent"
-                  : "text-text-secondary hover:bg-white/5 hover:text-text-primary"
-              }`
-            }
-          >
-            {item.label}
-          </NavLink>
+      <nav className="flex-1 overflow-y-auto">
+        {groups.map(([section, links]) => (
+          <section key={section}>
+            {section && <h2 className="nav-group">{section}</h2>}
+            {links.map(([title, to, Icon]) => (
+              <NavLink key={to} className="nav-item" end={to === "/"} to={to}>
+                <Icon size={17} strokeWidth={1.75} />
+                {title}
+              </NavLink>
+            ))}
+          </section>
         ))}
       </nav>
-
-      <div className="flex items-center gap-2.5 border-t border-border-subtle px-4 py-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[11px] font-semibold text-text-primary">
-          {initials || "?"}
-        </span>
-        <div className="flex flex-col overflow-hidden">
-          <span className="truncate text-[13px] font-semibold text-text-primary">{email}</span>
-          <span className="text-[11px] font-medium text-text-muted">Signed in</span>
-        </div>
+      <div className="mt-2 border-t pt-2">
+        <NavLink className="nav-item" to="/import">
+          <FileUp size={17} />
+          Import data
+        </NavLink>
+        <NavLink className="nav-item" to="/settings">
+          <Settings size={17} />
+          Settings
+        </NavLink>
+        <button
+          className="mt-2 flex w-full items-center gap-2.5 rounded-xl p-2.5 text-left hover:bg-white/5"
+          onClick={async () => {
+            await signOut();
+            onNavigate?.();
+          }}
+        >
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-[12px] font-semibold text-accent">
+            {sample ? (
+              "S"
+            ) : isLocal ? (
+              <LockKeyhole size={15} />
+            ) : (
+              session?.user.email?.slice(0, 2).toUpperCase()
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{session?.user.email}</div>
+            <div className="mt-0.5 text-[11px] text-text-muted">
+              {sample ? "Use my own data" : isLocal ? "Lock workspace" : "Sign out"}
+            </div>
+          </div>
+          {sample ? <ArrowRight size={15} /> : <LogOut size={15} />}
+        </button>
       </div>
     </aside>
   );

@@ -45,9 +45,16 @@ export function mapPlaidSecurity(s: PlaidSecurity): SecurityRecord {
 
 /** Shape we persist for a holding. `accountId`/`securityId` are our uuids (resolved by the caller). */
 export interface HoldingRecord {
+  taxLots: Array<{
+    acquired: string | null;
+    quantity: string | null;
+    basis: string | null;
+    value: string | null;
+    short: boolean;
+  }>;
   accountId: string;
   securityId: string;
-  quantity: string;
+  quantity: string | null;
   institutionPrice: string | null;
   institutionPriceAsOf: Date | null;
   institutionValue: string | null;
@@ -55,19 +62,20 @@ export interface HoldingRecord {
   currency: string | null;
 }
 
-export function mapPlaidHolding(
-  accountId: string,
-  securityId: string,
-  h: PlaidHolding,
-): HoldingRecord {
+export function mapPlaidHolding(accountId: string, securityId: string, h: PlaidHolding): HoldingRecord {
   return {
     accountId,
     securityId,
-    quantity: h.quantity.toString(),
+    quantity: h.quantity?.toString() ?? null,
+    taxLots: (h.tax_lots ?? []).map((lot) => ({
+      acquired: lot.original_purchase_datetime?.slice(0, 10) ?? null,
+      quantity: lot.quantity?.toString() ?? null,
+      basis: lot.cost_basis?.toString() ?? null,
+      value: lot.current_value?.toString() ?? null,
+      short: lot.position_type === "SHORT",
+    })),
     institutionPrice: h.institution_price != null ? h.institution_price.toString() : null,
-    institutionPriceAsOf: h.institution_price_as_of
-      ? plaidDate(h.institution_price_as_of)
-      : null,
+    institutionPriceAsOf: h.institution_price_as_of ? plaidDate(h.institution_price_as_of) : null,
     institutionValue: h.institution_value != null ? h.institution_value.toString() : null,
     costBasis: h.cost_basis != null ? h.cost_basis.toString() : null,
     currency: h.iso_currency_code ?? h.unofficial_currency_code ?? null,
@@ -84,7 +92,7 @@ export interface InvestmentTransactionRecord {
   type: string;
   subtype: string | null;
   quantity: string | null;
-  amount: string; // Plaid sign: positive = cash OUT (e.g. a buy)
+  amount: string | null; // Plaid sign: positive = cash OUT (e.g. a buy)
   price: string | null;
   fees: string | null;
   date: Date;
@@ -104,7 +112,7 @@ export function mapPlaidInvestmentTransaction(
     type: String(t.type),
     subtype: t.subtype != null ? String(t.subtype) : null,
     quantity: t.quantity != null ? t.quantity.toString() : null,
-    amount: t.amount.toString(),
+    amount: t.amount?.toString() ?? null,
     price: t.price != null ? t.price.toString() : null,
     fees: t.fees != null ? t.fees.toString() : null,
     date: plaidDate(t.date),

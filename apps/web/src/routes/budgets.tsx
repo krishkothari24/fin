@@ -1,22 +1,30 @@
+import { Link } from "react-router";
+import { MonthPicker } from "@/components/month-picker";
+import { useMonth } from "@/hooks/use-month";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { BudgetDto } from "@fin/shared";
 import { useBudgets } from "@/lib/queries";
 import { api } from "@/lib/api";
-import { formatMoney } from "@/lib/format";
-import { useToast } from "@/providers/toast-provider";
+import { formatMoney, currentDay, shiftMonth } from "@/lib/format";
+import { useToast } from "@/hooks/use-toast";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { budgetFormSchema, categoryLabel, BUDGETABLE_CATEGORIES } from "@/lib/schemas/budget";
 
 export function BudgetsRoute() {
-  const { data, isLoading } = useBudgets();
+  const { month, select } = useMonth();
+  const { data, isLoading } = useBudgets(month);
   const [dialogCategory, setDialogCategory] = useState<string | null | undefined>(undefined);
   const [confirmingCategory, setConfirmingCategory] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
   const budgets = data?.budgets ?? [];
+  const end = [
+    currentDay(),
+    new Date(Date.parse(shiftMonth(month, 1) + "-01") - 86400000).toISOString().slice(0, 10),
+  ].sort()[0];
   const budgetedCategories = new Set(budgets.map((b) => b.category));
   const availableCategories = BUDGETABLE_CATEGORIES.filter((c) => !budgetedCategories.has(c));
 
@@ -26,6 +34,8 @@ export function BudgetsRoute() {
       showToast("Budget removed.");
       setConfirmingCategory(null);
       queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      queryClient.invalidateQueries({ queryKey: ["review"] });
     },
   });
 
@@ -35,7 +45,7 @@ export function BudgetsRoute() {
         <div>
           <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Budgets</h1>
           <p className="mt-[3px] text-[13px] text-text-muted">
-            Monthly spend targets by category, for {data?.month ?? "this month"}.
+            Net spending for {month}. Limits apply to every month.
           </p>
         </div>
         <button
@@ -48,6 +58,9 @@ export function BudgetsRoute() {
         </button>
       </div>
 
+      <div className="mb-5">
+        <MonthPicker month={month} select={select} />
+      </div>
       {isLoading || !data ? (
         <div className="h-[300px] animate-pulse rounded-[14px] bg-surface" />
       ) : budgets.length === 0 ? (
@@ -61,6 +74,14 @@ export function BudgetsRoute() {
               <BudgetRow
                 key={b.category}
                 budget={b}
+                report={
+                  "/transactions?report=expense&category=" +
+                  encodeURIComponent(b.category) +
+                  "&start=" +
+                  month +
+                  "-01&end=" +
+                  end
+                }
                 confirming={confirmingCategory === b.category}
                 deleting={deleteMutation.isPending && deleteMutation.variables === b.category}
                 onEdit={() => setDialogCategory(b.category)}
@@ -77,6 +98,7 @@ export function BudgetsRoute() {
         <BudgetDialog
           key={dialogCategory ?? "new"}
           existingCategory={dialogCategory}
+          currentLimit={budgets.find((b) => b.category === dialogCategory)?.monthlyLimit}
           availableCategories={availableCategories}
           onClose={() => setDialogCategory(undefined)}
         />
@@ -87,6 +109,7 @@ export function BudgetsRoute() {
 
 function BudgetRow({
   budget,
+  report,
   confirming,
   deleting,
   onEdit,
@@ -95,6 +118,7 @@ function BudgetRow({
   onDelete,
 }: {
   budget: BudgetDto;
+  report: string;
   confirming: boolean;
   deleting: boolean;
   onEdit: () => void;
@@ -102,25 +126,35 @@ function BudgetRow({
   onCancelDelete: () => void;
   onDelete: () => void;
 }) {
-  const pct = Math.min(Math.round(budget.percentUsed), 100);
+  const pct = Math.max(0, Math.min(Math.round(budget.percentUsed), 100));
   const over = budget.percentUsed > 100;
   const barColor = over ? "bg-danger" : budget.percentUsed >= 80 ? "bg-alert" : "bg-accent";
 
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
-        <span className="font-medium text-text-secondary-strong">{categoryLabel(budget.category)}</span>
-        <div className="flex items-center gap-3">
+        <Link className="text-link" to={report}>
+          {categoryLabel(budget.category)} →
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
           <span className="tabular-nums text-text-muted">
             <span className={`font-semibold ${over ? "text-danger" : "text-text-primary"}`}>
               {formatMoney(budget.spent, budget.currency)}
             </span>{" "}
             / {formatMoney(budget.monthlyLimit, budget.currency)}
           </span>
-          <button type="button" onClick={onEdit} className="text-[12px] font-semibold text-text-muted hover:text-text-primary">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="text-[12px] font-semibold text-text-muted hover:text-text-primary"
+          >
             Edit
           </button>
-          <button type="button" onClick={onConfirmDelete} className="text-[12px] font-semibold text-text-muted hover:text-danger">
+          <button
+            type="button"
+            onClick={onConfirmDelete}
+            className="text-[12px] font-semibold text-text-muted hover:text-danger"
+          >
             Delete
           </button>
         </div>
@@ -129,6 +163,9 @@ function BudgetRow({
         <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
 
+      <p className={over ? "mt-1 text-xs text-danger" : "muted mt-1"}>
+        {formatMoney(Math.abs(Number(budget.remaining)), budget.currency)} {over ? "over limit" : "remaining"}
+      </p>
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-danger/20 bg-danger/[0.08] px-3.5 py-2.5">
           <div className="text-[12.5px] text-danger">Remove this budget?</div>
@@ -157,16 +194,18 @@ function BudgetRow({
 
 function BudgetDialog({
   existingCategory,
+  currentLimit,
   availableCategories,
   onClose,
 }: {
   existingCategory: string | null;
+  currentLimit?: string;
   availableCategories: readonly string[];
   onClose: () => void;
 }) {
   const isEdit = !!existingCategory;
   const [category, setCategory] = useState(existingCategory ?? availableCategories[0] ?? "");
-  const [monthlyLimit, setMonthlyLimit] = useState("");
+  const [monthlyLimit, setMonthlyLimit] = useState(currentLimit ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -177,6 +216,8 @@ function BudgetDialog({
     onSuccess: () => {
       showToast(isEdit ? "Budget updated." : "Budget set.");
       queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      queryClient.invalidateQueries({ queryKey: ["review"] });
       onClose();
     },
   });
@@ -199,7 +240,7 @@ function BudgetDialog({
       open
       onOpenChange={(next) => !next && onClose()}
       title={isEdit ? "Edit budget" : "Set a budget"}
-      description="A recurring monthly limit — compared against this month's actual spend in that category."
+      description="Changing a limit updates every month, including earlier months."
     >
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <FormField label="Category" error={errors.category}>
@@ -227,6 +268,11 @@ function BudgetDialog({
           />
         </FormField>
 
+        {saveMutation.error && (
+          <p role="alert" className="text-danger">
+            {saveMutation.error.message}
+          </p>
+        )}
         <ModalActions>
           <ModalCancelButton>Cancel</ModalCancelButton>
           <button

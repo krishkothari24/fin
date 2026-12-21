@@ -1,26 +1,23 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, Optional } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "@prisma/client";
 
-/**
- * A second, deliberately-separate Prisma client connected via `DIRECT_URL`
- * (the owner role — same connection migrations use), for the handful of
- * genuinely cross-user / not-yet-user-scoped operations that cannot go through
- * the RLS-scoped `PrismaService`:
- *
- *   - the Plaid webhook handler resolving *which user* an incoming `item_id`
- *     belongs to (there's no user context until this lookup resolves one),
- *   - the daily balance-snapshot cron, which by design touches every user's
- *     accounts in one pass.
- *
- * Every other call site should use `PrismaService`, scoped via
- * `withUserContext()`. Keeping this as a distinctly-named, separately-injected
- * class (rather than a flag/mode on `PrismaService`) makes every owner-bypass
- * call site grep-able and hard to reach for by accident.
- */
+/** Secondary background client. Hosted API uses fin_dispatch. The separate
+ * worker uses fin_worker. Only the isolated local launcher uses its owner. */
 @Injectable()
 export class PrismaOwnerService extends PrismaClient implements OnModuleDestroy {
-  constructor() {
-    super({ datasources: { db: { url: process.env.DIRECT_URL } } });
+  constructor(@Optional() config?: ConfigService) {
+    // Worker and producer can start in separate Nest contexts. Keep each
+    // hosted login bound to its own process settings at construction time.
+    const trial = process.env.FIN_LOCAL_TRIAL === "guided";
+    const url = trial
+      ? config?.getOrThrow<string>("DIRECT_URL")
+      : process.env.FIN_PROCESS_ROLE
+        ? process.env.QUEUE_DATABASE_URL
+        : process.env.DIRECT_URL;
+    if ((trial || process.env.FIN_PROCESS_ROLE) && !url)
+      throw new Error("Missing restricted queue connection.");
+    super(url ? { datasourceUrl: url } : {});
   }
 
   async onModuleDestroy() {

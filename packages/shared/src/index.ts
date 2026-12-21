@@ -4,6 +4,7 @@
  */
 
 // ---- domain enums -------------------------------------------------------
+export * from "./trial";
 
 export type ItemStatus = "good" | "login_required" | "error";
 
@@ -16,6 +17,9 @@ export const LIABILITY_TYPES: AccountType[] = ["credit", "loan"];
 // ---- DTOs (API responses) ----------------------------------------------
 
 export interface AccountDto {
+  itemId: string;
+  source: string;
+  taxStatus: string | null;
   id: string;
   name: string;
   officialName: string | null;
@@ -29,6 +33,35 @@ export interface AccountDto {
   institutionName: string | null;
 }
 
+export type HistoryRange = { start: string; end: string };
+export type StatementPeriod = HistoryRange & { entries: number };
+export interface HistoryMonth extends HistoryRange {
+  posted: number;
+  imported: number;
+  pending: number;
+  first: string | null;
+  last: string | null;
+  balances: number;
+  firstBalance: string | null;
+  lastBalance: string | null;
+  statementDays: number;
+}
+export interface AccountHistory {
+  accountId: string;
+  months: HistoryMonth[];
+  /** Only the guided trial can add statement activity to a Plaid account. */
+  statements: {
+    requestedDays: number;
+    eligible: HistoryRange | null;
+    ready: boolean;
+    covered: HistoryRange[];
+    unchecked: HistoryRange[];
+  } | null;
+}
+export interface HistoryCoverage extends HistoryRange {
+  accounts: AccountHistory[];
+}
+
 /** One line of a user-split transaction. See TransactionDto.splits. */
 export interface TransactionSplitDto {
   id: string;
@@ -37,7 +70,20 @@ export interface TransactionSplitDto {
   note: string | null;
 }
 
+export interface MerchantRuleDto {
+  id: string;
+  accountId: string;
+  accountName: string;
+  merchant: string;
+  category: string;
+}
 export interface TransactionDto {
+  ruleCategory: string | null;
+  categoryOverride: string | null;
+  /** Only the lines counted by a report filter, in the original sign convention. */
+  matchedAmount?: string;
+  purchaseTime: string | null;
+  authorizedDate: string | null;
   id: string;
   accountId: string;
   amount: string; // Plaid sign: positive = money out of the account
@@ -46,7 +92,7 @@ export interface TransactionDto {
   name: string;
   merchantName: string | null;
   pending: boolean;
-  /** `primary` reflects the user's category override when one is set, else Plaid's. */
+  /** Effective parent category, after individual and merchant overrides. */
   category: { primary: string | null; detailed: string | null };
   note: string | null;
   tags: string[];
@@ -56,6 +102,7 @@ export interface TransactionDto {
 
 /** PATCH /transactions/:id body — all fields optional. */
 export interface UpdateTransactionDetailDto {
+  useMerchantRule?: boolean;
   note?: string | null;
   categoryOverride?: string | null;
   tags?: string[];
@@ -72,7 +119,13 @@ export interface NetWorthDto {
   liabilities: string;
   netWorth: string;
   currency: string;
-  series?: Array<{ date: string; netWorth: string }>;
+  series?: Array<{
+    date: string;
+    netWorth: string;
+    assets: string;
+    liabilities: string;
+    accounts: number;
+  }>;
 }
 
 export interface CategorySpendDto {
@@ -80,7 +133,7 @@ export interface CategorySpendDto {
   amount: string;
 }
 
-/** One month of cash flow. `net` = income - outflow (both non-negative). */
+/** One month of cash flow. `net` = income - outflow (refunds can make outflow negative). */
 export interface CashFlowPointDto {
   month: string; // YYYY-MM
   income: string; // money in  (Plaid amount < 0, sign flipped)
@@ -89,7 +142,18 @@ export interface CashFlowPointDto {
 }
 
 /** A page of transactions (offset pagination). */
+export const transactionReports = [
+  "expense",
+  "income",
+  "uncategorized",
+  "transfer",
+  "currency",
+  "pending",
+] as const;
+export type TransactionReport = (typeof transactionReports)[number];
 export interface TransactionsPage {
+  /** Net amount in the filtered period before pagination, in USD. */
+  reportTotal?: string;
   transactions: TransactionDto[];
   total: number;
   limit: number;
@@ -99,6 +163,7 @@ export interface TransactionsPage {
 // ---- investments (Plaid Investments product) ---------------------------
 
 export interface SecurityDto {
+  isCashEquivalent?: boolean;
   id: string;
   tickerSymbol: string | null;
   name: string | null;
@@ -109,10 +174,11 @@ export interface SecurityDto {
 
 /** One position: a quantity of one security in one account. Money as strings. */
 export interface HoldingDto {
+  priceDate: string | null;
   id: string;
   accountId: string;
   security: SecurityDto;
-  quantity: string;
+  quantity: string | null;
   institutionPrice: string | null;
   value: string | null; // institution_value (market value)
   costBasis: string | null;
@@ -127,6 +193,8 @@ export interface HoldingsResponse {
     value: string;
     costBasis: string;
     gainLoss: string;
+    unknownBasis: number;
+    excluded: number;
     currency: string;
   };
 }
@@ -138,7 +206,7 @@ export interface InvestmentTransactionDto {
   type: string; // buy | sell | cash | fee | transfer | cancel
   subtype: string | null;
   quantity: string | null;
-  amount: string; // Plaid sign: positive = cash out of the account
+  amount: string | null; // Plaid sign: positive = cash out of the account
   price: string | null;
   fees: string | null;
   date: string; // ISO date
@@ -192,13 +260,7 @@ export interface LiabilitiesResponse {
 // ---- recurring transactions (Plaid Recurring Transactions) -------------
 
 export type RecurringDirection = "inflow" | "outflow";
-export type RecurringFrequency =
-  | "UNKNOWN"
-  | "WEEKLY"
-  | "BIWEEKLY"
-  | "SEMI_MONTHLY"
-  | "MONTHLY"
-  | "ANNUALLY";
+export type RecurringFrequency = "UNKNOWN" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY" | "ANNUALLY";
 
 /** One recurring stream (subscription / paycheck / bill). Amounts as strings. */
 export interface RecurringStreamDto {
@@ -236,14 +298,7 @@ export interface RecurringResponse {
 
 export type ManualAssetKind = "asset" | "liability";
 export type ManualAssetCategory =
-  | "real_estate"
-  | "vehicle"
-  | "cash"
-  | "crypto"
-  | "other_asset"
-  | "loan"
-  | "credit_debt"
-  | "other_liability";
+  "real_estate" | "vehicle" | "cash" | "crypto" | "other_asset" | "loan" | "credit_debt" | "other_liability";
 
 /** Runtime list of every ManualAssetCategory (for validation). */
 export const MANUAL_ASSET_CATEGORIES: ManualAssetCategory[] = [
@@ -298,6 +353,7 @@ export const PLAID_PRIMARY_CATEGORIES = [
   "INCOME",
   "TRANSFER_IN",
   "TRANSFER_OUT",
+  "CREDIT_CARD_PAYMENT",
   "LOAN_PAYMENTS",
   "BANK_FEES",
   "ENTERTAINMENT",
@@ -348,8 +404,9 @@ export interface GoalDto {
   targetDate: string | null; // ISO date
   linkedAccountId: string | null;
   linkedAccountName: string | null;
-  currentAmount: string;
-  progressPercent: number; // uncapped; a debt paid down past target can exceed 100
+  currentAmount: string | null; // A linked account can have no balance yet.
+  monthlyPace: string | null;
+  progressPercent: number | null; // uncapped; a debt paid down past target can exceed 100
   notes: string | null;
   currency: string;
   updatedAt: string;
@@ -365,7 +422,9 @@ export interface CreateGoalDto {
   notes?: string;
 }
 
-export type UpdateGoalDto = Partial<CreateGoalDto>;
+export type UpdateGoalDto = Partial<Omit<CreateGoalDto, "targetDate">> & {
+  targetDate?: string | null;
+};
 
 // ---- dashboard config ("choose what to show") --------------------------
 
@@ -422,3 +481,523 @@ export const DEFAULT_DASHBOARD_CONFIG: DashboardConfig = {
   defaultRangeDays: 30,
   currency: "USD",
 };
+
+export interface MonthReview {
+  start: string;
+  end: string;
+  prevStart: string;
+  prevEnd: string;
+  current: CashFlowPointDto;
+  previous: CashFlowPointDto;
+  categories: Array<CategorySpendDto & { previous: string }>;
+  merchants: Array<{ name: string; amount: string; count: number }>;
+  savingsRate: number | null;
+  hasData: boolean;
+  hasPrevious: boolean;
+  excludedTransfers: number;
+  excludedCurrency: number;
+}
+
+export const accountKinds = [
+  "checking",
+  "savings",
+  "credit card",
+  "brokerage",
+  "roth",
+  "ira",
+  "401k",
+  "mortgage",
+  "student",
+] as const;
+export type AccountKind = (typeof accountKinds)[number];
+export type ImportKind = "transactions" | "positions" | "activity" | "balances";
+export interface PositionInput {
+  symbol: string;
+  name: string;
+  type: string;
+  quantity: string;
+  price: string;
+  basis: string;
+  acquired: string;
+}
+export interface PositionDraft {
+  mixedDates?: boolean;
+  rows: PositionInput[];
+  revision: string;
+  asOf: string | null;
+}
+export interface ImportInput {
+  /** Dates and row counts only, for reviewed deposit statement activity. */
+  periods?: StatementPeriod[];
+  adjustBalance?: boolean;
+  revision?: string;
+  kind: ImportKind;
+  csv: string;
+  expensesPositive?: boolean;
+  asOf?: string;
+  confirmation?: string;
+}
+export interface ImportResult {
+  history?: HistoryRange & {
+    outside: number;
+    overlap: number;
+    addedDays?: number;
+    conflictingPeriods?: number;
+  };
+  balanceAfter?: string;
+  rows: number;
+  changes: number;
+  duplicates: number;
+  replaced: number;
+  total: string;
+  preview: Array<{
+    date: string;
+    name: string;
+    description: string;
+    amount: string;
+  }>;
+  confirmation: string;
+  applied: boolean;
+}
+
+export interface LocalBackupStatus {
+  running: boolean;
+  last: { filename: string; verifiedAt: string; bytes: number } | null;
+}
+
+export interface AllocationRow {
+  symbol: string;
+  value: string;
+  percent: number;
+  target: number | null;
+  gap: string | null;
+  contribution: string | null;
+  afterPercent: number | null;
+}
+export interface ContributionScenario {
+  contribution: string;
+  skipSymbols: string[];
+}
+export interface LossReview {
+  basis: string;
+  value: string;
+  symbol: string;
+  account: string;
+  accountId: string;
+  quantity: string;
+  acquired: string | null;
+  term: "short" | "long" | "unknown";
+  loss: string;
+  scope: "lot" | "position";
+  priceDate: string | null;
+  purchases: Array<{ date: string; account: string; retirement: boolean }>;
+}
+export interface RecentSaleReview {
+  id: string;
+  account: string;
+  symbol: string | null;
+  unclassified: boolean;
+  sold: string;
+  windowStart: string;
+  windowEnd: string;
+  // Gross losses on individually matched FIFO lots before adjustments.
+  // Null means the recorded inventory or proceeds were incomplete.
+  grossLoss: string | null;
+  purchases: LossReview["purchases"];
+}
+export interface PortfolioReview {
+  asOf: string;
+  windowStart: string;
+  windowEnd: string;
+  allocation: AllocationRow[];
+  contribution: string;
+  skipSymbols: string[];
+  unassigned: string;
+  total: string;
+  gain: string;
+  excluded: number;
+  unknownBasis: number;
+  unclassified: number;
+  hidden: number;
+  incompleteLots: number;
+  losses: LossReview[];
+  recentSales: RecentSaleReview[];
+  accounts: Array<{
+    id: string;
+    name: string;
+    institution: string;
+    subtype: string | null;
+    status: string;
+    value: string;
+    gain: string;
+    balance: string | null;
+  }>;
+  types: Array<{ name: string; value: string; percent: number }>;
+  realized: {
+    year: number;
+    estimated: string;
+    matched: number;
+    unmatched: number;
+  };
+}
+
+export type ChatScope = "finance" | "portfolio";
+export const tools = [
+  "overall",
+  "alerts",
+  "overview",
+  "spending",
+  "income",
+  "transactions",
+  "worth",
+  "balances",
+  "budgets",
+  "bills",
+  "goals",
+  "holdings",
+  "allocation",
+  "losses",
+  "recentSales",
+  "activity",
+  "performance",
+  "outlook",
+  "capacity",
+  "payoff",
+  "forecast",
+  "growth",
+  "optimize",
+  "stress",
+  "taxScenario",
+  "help",
+] as const;
+export type FinanceTool = (typeof tools)[number];
+// Standard short-context USD rates per million tokens. Kept in one place for
+// the device budget and the visible estimate. No provider or URL is user input.
+export const frontierModels = {
+  luna: { id: "gpt-6-luna", name: "GPT-6 Luna", input: 0.1, output: 0.5 },
+  terra: { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", input: 1, output: 5 },
+  sol: { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", input: 2, output: 10 },
+} as const;
+export type FrontierModel = keyof typeof frontierModels;
+export type AiMode = "local" | "auto" | FrontierModel;
+export type AiRoute = { version: string; mode: AiMode };
+export interface AiDeviceStatus {
+  mode: AiMode;
+  version: string;
+  credential: "none" | "session" | "device" | "unreadable" | "hosted";
+  shareMetrics: boolean;
+  monthlyBudgetCents: number;
+  usage: {
+    month: string;
+    calls: number;
+    estimatedUsd: string;
+    reservedUsd: string;
+  };
+}
+export interface AiReceipt {
+  reason: "simple" | "ambiguous" | "complex" | "manual" | "sensitive" | "stale" | "local" | "blocked";
+  model?: FrontierModel;
+  error?: "limit" | "credentials" | "provider" | "format" | "rate" | "timeout" | "access" | "storage";
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedUsd: string;
+  reservedUsd: string;
+  metricsSent: boolean;
+}
+export interface ChatPlan {
+  comparison?: "gt" | "gte" | "lt" | "lte" | "between";
+  upper?: string;
+  focus?:
+    | "groceries"
+    | "dining"
+    | "share"
+    | "overweight"
+    | "underweight"
+    | "refunds"
+    | "biggest"
+    | "merchants"
+    | "duplicates";
+  months?: number;
+  rate?: number;
+  payment?: string;
+  initial?: string;
+  shares?: string;
+  saleAll?: boolean;
+  salePercent?: number;
+  clarify?: "sale" | "rates" | "scenario" | "date" | "currency";
+  explain?: boolean;
+  average?: boolean;
+  oneOff?: boolean;
+  extraPayment?: boolean;
+  reduction?: string;
+  extraSpending?: string;
+  exclude?: string[];
+  reserve?: number;
+  avoidLosses?: boolean;
+  activityType?: "dividends" | "realized";
+  purchasesOnly?: boolean;
+  tool: FinanceTool;
+  start?: string;
+  end?: string;
+  term?: string;
+  amount?: string;
+  time?: string;
+  account?: string;
+  category?: string;
+}
+export type AdviceLink = {
+  title: string;
+  label: string;
+  value: string;
+  href: string;
+};
+export type AdvisorPreferences = {
+  priority: "balanced" | "reserves" | "investing" | "debt";
+  reserveMonths: number;
+  monthlySavings: string;
+  contribution: string;
+  horizonYears: number;
+  annualReturn: number;
+  singleStockLimit: number;
+  shortTermRate: number | null;
+  longTermRate: number | null;
+  avoidLosses: boolean;
+  explanations: boolean;
+  favorites: { question: string; scope: ChatScope }[];
+};
+export const defaultAdvisorPreferences: AdvisorPreferences = {
+  priority: "balanced",
+  reserveMonths: 3,
+  monthlySavings: "0",
+  contribution: "0",
+  horizonYears: 10,
+  annualReturn: 0,
+  singleStockLimit: 15,
+  shortTermRate: null,
+  longTermRate: null,
+  avoidLosses: false,
+  explanations: true,
+  favorites: [],
+};
+export type ProjectionPoint = {
+  period: string;
+  value: string;
+  baseline: string;
+};
+export interface AdvisorFinding extends AdviceLink {
+  kind: "cash" | "spike" | "recurring" | "drift" | "price" | "bill" | "budget" | "loss" | "history";
+  question: string;
+}
+export interface AdvisorReview {
+  date: string;
+  findings: AdvisorFinding[];
+  months: number;
+}
+export interface AnswerBody {
+  metric?: {
+    name: string;
+    value: string;
+    label: string;
+    unit: "USD" | "percent";
+  };
+  scenario?: ContributionScenario;
+  answer: string;
+  detail?: string;
+  evidence: AdviceLink[];
+  followUps: string[];
+  projection?: {
+    title: string;
+    baseline: string;
+    scenario: string;
+    series: ProjectionPoint[];
+  };
+}
+export interface ChatStep extends AnswerBody {
+  plan: ChatPlan;
+}
+export interface ChatAnswer extends AnswerBody {
+  plan: ChatPlan;
+  engine: string;
+  narrative?: string;
+  routing?: AiReceipt;
+  steps?: ChatStep[];
+  interpretation?: string;
+  synthesis?: { text: string; sources: number[]; generated: boolean };
+  assumptions?: string[];
+  pendingPreference?: Partial<Omit<AdvisorPreferences, "favorites">>;
+}
+
+export interface TransferSide {
+  id: string;
+  accountId: string;
+  account: string;
+  accountType: "depository" | "credit" | "investment";
+  date: string;
+  description: string;
+  category: string;
+  kind: "income" | "expense" | "transfer";
+  /** Plaid sign convention. A positive amount is money leaving the account. */
+  amount: string;
+}
+export interface TransferPair {
+  out: TransferSide;
+  incoming: TransferSide;
+  confirmation: string;
+  evidence: "funding" | "category" | "description" | "amount";
+  dismissed: boolean;
+}
+export type TransferAction = "confirm" | "dismiss" | "restore";
+export interface TransferReview extends HistoryRange {
+  matches: TransferPair[];
+  pending: number;
+  dismissed: number;
+  page: number;
+  pages: number;
+}
+export interface MonthlyStatement {
+  month: string;
+  rows: number;
+  csv: string;
+}
+
+export interface PerformancePeriod {
+  start: string;
+  end: string;
+  openingDate: string;
+  opening: string | null;
+  closing: string | null;
+  change: string | null;
+  deposits: string;
+  withdrawals: string;
+  netFunding: string;
+  fundingCount: number;
+  unknownCount: number;
+  gain: string | null;
+  returnPercent: number | null;
+}
+export interface InvestmentPerformance extends PerformancePeriod {
+  accounts: Array<{
+    id: string;
+    name: string;
+    source: string;
+    opening: string | null;
+    closing: string | null;
+  }>;
+  excludedAccounts: number;
+  provisional: boolean;
+  movements: Array<{
+    id: string;
+    date: string;
+    account: string;
+    name: string;
+    amount: string | null;
+  }>;
+  history: PerformancePeriod[];
+}
+
+/** Cash-flow history and exact date comparisons for one monthly report. */
+export interface MonthlyReport extends MonthReview {
+  rolling: {
+    start: string;
+    months: CashFlowPointDto[];
+    income: string;
+    outflow: string;
+    net: string;
+    savingsRate: number | null;
+  };
+  budgets: Array<{
+    category: string;
+    limit: string;
+    spent: string;
+    remaining: string;
+  }>;
+  uncategorized: number;
+  pending: number;
+  balances: {
+    openingDate: string;
+    opening: string | null;
+    closing: string | null;
+    change: string | null;
+    otherChange: string | null;
+    accounts: Array<{
+      id: string;
+      name: string;
+      institution: string | null;
+      type: string;
+      source: string;
+      opening: string | null;
+      closing: string | null;
+      change: string | null;
+    }>;
+  };
+  investments: PerformancePeriod | null;
+}
+
+/** A null threshold disables that in-app check. No notification delivery. */
+export interface AlertPreferences {
+  dueDays: number | null;
+  budgetPercent: number | null;
+  lowBalance: string | null;
+  priceDays: number | null;
+}
+export const defaultAlerts: AlertPreferences = {
+  dueDays: 7,
+  budgetPercent: 90,
+  lowBalance: null,
+  priceDays: 7,
+};
+export interface FinancialAlert {
+  kind: "balance" | "payment" | "recurring" | "budget" | "price";
+  title: string;
+  note: string;
+  value: string | null;
+  href: string;
+  date: string | null;
+  priority: "attention" | "upcoming";
+}
+export interface AlertsResponse {
+  date: string;
+  preferences: AlertPreferences;
+  alerts: FinancialAlert[];
+}
+
+export type SyncProduct = "transactions" | "investments" | "liabilities" | "recurring";
+export type ProductSyncState = "syncing" | "waiting" | "partial" | "current" | "unavailable" | "error";
+export interface ProductSync {
+  product: SyncProduct;
+  state: ProductSyncState;
+  checkedAt: string;
+}
+
+export { readOfx } from "./ofx";
+export { statementAccounts } from "./statement-accounts";
+
+export interface PriceUpdateInput {
+  accountIds: string[];
+  asOf: string;
+  csv: string;
+  confirmation?: string;
+}
+export interface PricePreview {
+  asOf: string;
+  confirmation: string;
+  applied: boolean;
+  positions: Array<{
+    accountId: string;
+    symbol: string;
+    oldPrice: string;
+    newPrice: string;
+    previousDate: string | null;
+    quantity: string;
+    change: string;
+  }>;
+  balances: Array<{
+    accountId: string;
+    name: string;
+    before: string;
+    after: string;
+    change: string;
+  }>;
+  change: string;
+}

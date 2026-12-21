@@ -65,9 +65,7 @@ export class RecurringSyncService {
       skipped = code;
     }
 
-    this.logger.log(
-      `recurring ${item.institutionName ?? item.id}: ${count} streams${skipped ? ` (skipped: ${skipped})` : ""}`,
-    );
+    this.logger.log(`recurring sync: ${count} streams${skipped ? ` (skipped: ${skipped})` : ""}`);
     return { itemId: item.id, streams: count, skipped };
   }
 
@@ -81,18 +79,14 @@ export class RecurringSyncService {
     return streams.flatMap((s) => {
       const accountId = accountMap.get(s.account_id);
       if (!accountId) {
-        this.logger.warn(`recurring stream ${s.stream_id} references unknown account; skipping`);
-        return [];
+        throw new Error("Incomplete recurring account map.");
       }
       return [mapTransactionStream(accountId, direction, s)];
     });
   }
 
   /** Replace this item's recurring streams wholesale — Plaid returns the full set each call. */
-  private async replaceStreams(
-    accountMap: IdMap,
-    records: RecurringStreamRecord[],
-  ): Promise<number> {
+  private async replaceStreams(accountMap: IdMap, records: RecurringStreamRecord[]): Promise<number> {
     const itemAccountIds = [...new Set(accountMap.values())];
     await this.prisma.$transaction([
       this.prisma.recurringStream.deleteMany({ where: { accountId: { in: itemAccountIds } } }),
@@ -103,8 +97,7 @@ export class RecurringSyncService {
 
   /** Returns the Plaid error code if it's an expected "no recurring yet" skip, else undefined. */
   private skipCode(err: unknown, itemId: string): string | undefined {
-    const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data
-      ?.error_code;
+    const code = (err as { response?: { data?: { error_code?: string } } })?.response?.data?.error_code;
     if (code && SKIPPABLE_CODES.has(code)) {
       this.logger.warn(`recurring skipped for item ${itemId}: ${code}`);
       return code;

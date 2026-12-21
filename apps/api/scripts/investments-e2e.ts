@@ -10,30 +10,24 @@
  *
  * Run: pnpm --filter @fin/api e2e:investments   (dev-shell sandbox must be disabled)
  */
-import "reflect-metadata";
-import { NestFactory } from "@nestjs/core";
+import { startSandbox, sandboxFailure } from "./sandbox-context";
 import { Prisma } from "@prisma/client";
-import { randomUUID } from "crypto";
-import { AppModule } from "../src/app.module";
 import { InvestmentsService } from "../src/investments/investments.service";
 import { InvestmentsSyncService } from "../src/investments/investments-sync.service";
 import { ItemsService } from "../src/items/items.service";
 import { PlaidService } from "../src/plaid/plaid.service";
-import { PrismaService } from "../src/prisma/prisma.service";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, { logger: ["error", "warn"] });
+export async function checkInvestments(start = startSandbox) {
+  const { app, userId, prisma, asUser, close } = await start();
   const plaid = app.get(PlaidService);
   const items = app.get(ItemsService);
   const invSync = app.get(InvestmentsSyncService);
   const invRead = app.get(InvestmentsService);
-  const prisma = app.get(PrismaService);
-  const userId = randomUUID();
 
   try {
     console.log("1) connect a sandbox item (Transactions + Investments)…");
@@ -64,42 +58,55 @@ async function main() {
       where: { account: { item: { userId } } },
     });
     assert(dbHoldings === last.holdings, `holdings ${last.holdings} != db ${dbHoldings}`);
-    assert(dbInvTxns === last.investmentTransactions, `txns ${last.investmentTransactions} != db ${dbInvTxns}`);
+    assert(
+      dbInvTxns === last.investmentTransactions,
+      `txns ${last.investmentTransactions} != db ${dbInvTxns}`,
+    );
 
     console.log("4) read API: holdings totals cross-check…");
-    const holdingsResp = await invRead.listHoldings(userId);
+    const holdingsResp = await asUser(userId, () => invRead.listHoldings(userId));
     assert(holdingsResp.holdings.length === dbHoldings, "holdings DTO count mismatch");
-    // Recompute the value total from raw rows and compare to the API's total.
-    const rawValue = (
-      await prisma.holding.findMany({
-        where: { account: { isHidden: false, item: { userId } } },
-        select: { institutionValue: true },
-      })
-    ).reduce((s, h) => s.plus(h.institutionValue ?? 0), new Prisma.Decimal(0));
-    assert(
-      new Prisma.Decimal(holdingsResp.totals.value).equals(rawValue),
-      `totals.value ${holdingsResp.totals.value} != raw ${rawValue.toString()}`,
+    // Totals omit unpriced, short and non-USD holdings. Gain uses known basis only.
+    const priced = await prisma.holding.findMany({
+      where: {
+        account: { isHidden: false, item: { userId } },
+        currency: "USD",
+        quantity: { gte: 0 },
+        institutionValue: { gte: 0 },
+      },
+      select: { institutionValue: true, costBasis: true },
+    });
+    const rawValue = priced.reduce((sum, h) => sum.plus(h.institutionValue!), new Prisma.Decimal(0));
+    const rawGain = priced.reduce(
+      (sum, h) => (h.costBasis === null ? sum : sum.plus(h.institutionValue!).minus(h.costBasis)),
+      new Prisma.Decimal(0),
     );
-    // gainLoss = value - costBasis (identity check).
+    assert(new Prisma.Decimal(holdingsResp.totals.value).equals(rawValue), "priced value mismatch");
+    assert(new Prisma.Decimal(holdingsResp.totals.gainLoss).equals(rawGain), "known-basis gain mismatch");
     assert(
-      new Prisma.Decimal(holdingsResp.totals.gainLoss).equals(
-        new Prisma.Decimal(holdingsResp.totals.value).minus(holdingsResp.totals.costBasis),
-      ),
-      "totals.gainLoss should equal value - costBasis",
+      holdingsResp.totals.unknownBasis === priced.filter((h) => h.costBasis === null).length,
+      "unknown basis count mismatch",
     );
     console.log(
       `   portfolio value=${holdingsResp.totals.value} costBasis=${holdingsResp.totals.costBasis} gain/loss=${holdingsResp.totals.gainLoss}`,
     );
 
     console.log("5) read API: investment transactions page…");
-    const txnPage = await invRead.listInvestmentTransactions(userId, { limit: 200, offset: 0 } as never);
+    const txnPage = await asUser(userId, () =>
+      invRead.listInvestmentTransactions(userId, { limit: 200, offset: 0 } as never),
+    );
     assert(txnPage.total === dbInvTxns, `txn page total ${txnPage.total} != db ${dbInvTxns}`);
     assert(txnPage.transactions.length > 0, "expected some investment transactions in the page");
     console.log(`   ${txnPage.total} investment transactions; first: ${txnPage.transactions[0]?.name}`);
 
     console.log("6) hidden-account exclusion drops its holdings + value…");
     const acctWithHolding = await prisma.holding.findFirst({
-      where: { account: { isHidden: false, item: { userId } } },
+      where: {
+        account: { isHidden: false, item: { userId } },
+        currency: "USD",
+        quantity: { gte: 0 },
+        institutionValue: { gt: 0 },
+      },
       select: { accountId: true, institutionValue: true },
     });
     assert(acctWithHolding, "expected at least one held account");
@@ -107,7 +114,7 @@ async function main() {
       where: { id: acctWithHolding!.accountId },
       data: { isHidden: true },
     });
-    const afterHide = await invRead.listHoldings(userId);
+    const afterHide = await asUser(userId, () => invRead.listHoldings(userId));
     assert(
       afterHide.holdings.every((h) => h.accountId !== acctWithHolding!.accountId),
       "hidden account's holdings should be excluded",
@@ -134,16 +141,12 @@ async function main() {
 
     console.log("8) purge…");
     await items.removeItem(userId, itemId);
-    await prisma.profile.delete({ where: { id: userId } }).catch(() => undefined);
     // securities are shared/global (not user-scoped) — intentionally left in place.
 
-    console.log("\n✅ Phase 7 live investments E2E passed");
+    console.log("\nPhase 7 investments check passed");
   } finally {
-    await app.close();
+    await close();
   }
 }
 
-main().catch((err) => {
-  console.error("\n❌ INVESTMENTS E2E FAILED:", err);
-  process.exit(1);
-});
+if (require.main === module) checkInvestments().catch(sandboxFailure);

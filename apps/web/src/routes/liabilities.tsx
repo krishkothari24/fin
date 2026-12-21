@@ -16,7 +16,9 @@ export function LiabilitiesRoute() {
     <div className="animate-[fadeIn_0.25s_ease]">
       <div className="mb-[18px]">
         <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Liabilities</h1>
-        <p className="mt-[3px] text-[13px] text-text-muted">Everything you owe, in one place.</p>
+        <p className="mt-[3px] text-[13px] text-text-muted">
+          Statement details for cards and loans. Totals include USD balances only.
+        </p>
       </div>
 
       {isLoading || !data ? (
@@ -69,7 +71,7 @@ export function LiabilitiesRoute() {
                       </div>
                     </div>
                     <div className="tabular-nums text-[18px] font-bold text-text-primary">
-                      {formatMoney(li.currentBalance ?? "0", li.currency ?? currency)}
+                      {li.currentBalance === null ? "—" : formatMoney(li.currentBalance, li.currency)}
                     </div>
                   </div>
 
@@ -97,14 +99,14 @@ export function LiabilitiesRoute() {
                     <div>
                       <div className="text-text-faint">Minimum payment</div>
                       <div className="tabular-nums mt-0.5 font-medium text-text-secondary-strong">
-                        {li.minimumPaymentAmount ? formatMoney(li.minimumPaymentAmount, li.currency ?? currency) : "—"}
+                        {li.minimumPaymentAmount ? formatMoney(li.minimumPaymentAmount, li.currency) : "—"}
                       </div>
                     </div>
                     <div>
                       <div className="text-text-faint">Last payment</div>
                       <div className="tabular-nums mt-0.5 font-medium text-text-secondary-strong">
                         {li.lastPaymentAmount
-                          ? `${formatMoney(li.lastPaymentAmount, li.currency ?? currency)}${
+                          ? `${formatMoney(li.lastPaymentAmount, li.currency)}${
                               li.lastPaymentDate ? ` · ${formatDate(li.lastPaymentDate)}` : ""
                             }`
                           : "—"}
@@ -114,7 +116,7 @@ export function LiabilitiesRoute() {
                       <div className="text-text-faint">Last statement</div>
                       <div className="tabular-nums mt-0.5 font-medium text-text-secondary-strong">
                         {li.lastStatementBalance
-                          ? `${formatMoney(li.lastStatementBalance, li.currency ?? currency)}${
+                          ? `${formatMoney(li.lastStatementBalance, li.currency)}${
                               li.lastStatementIssueDate ? ` · ${formatDate(li.lastStatementIssueDate)}` : ""
                             }`
                           : "—"}
