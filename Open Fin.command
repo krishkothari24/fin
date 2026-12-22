@@ -34,8 +34,9 @@ if ! command -v pnpm >/dev/null; then
   npm install --prefix "$PWD/.fin-tools/pnpm" --ignore-scripts --no-package-lock --no-fund --no-audit pnpm@10.11.0
   rehash
 fi
-if [[ ! -x apps/web/node_modules/.bin/vite || ! -x apps/api/node_modules/.bin/prisma || ! -d node_modules ]]; then
-  print 'Setting up Fin. The first run downloads the project dependencies.'
+if [[ ! -x apps/web/node_modules/.bin/vite || ! -x apps/api/node_modules/.bin/prisma ]] ||
+   ! cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml; then
+  print 'Installing the dependencies for this version of Fin.'
   pnpm install --frozen-lockfile
 fi
 print 'Opening the local workspace. Keep this window open until Fin is ready.'
