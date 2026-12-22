@@ -34,6 +34,7 @@ Check existing connections on unlock every 24 hours, add **Sync all** and show w
 
 Verified on December 21, 2026. The [previous review](docs/PLAID-INTEGRATION-REVIEW.md) covers the baseline live Link UI. The new tests cover the following flows.
 
+- The Plaid MCP review passed 12 checks and rated two inapplicable. CHECK-009 is unresolved. Before a wider launch, verify business details, the security questionnaire and any required institution registrations in the Dashboard.
 - `pnpm lint` and `pnpm test` passed, including 609 API tests, 12 security tests and HTTP hardening.
 - `pnpm test:trial` passed with a disposable encrypted database and a simulated Plaid client. A bank with three linked accounts was due at 24 hours. Two investment connections were still recent. Unlock queued only the bank. A subsequent manual sync advanced all three saved timestamps without exchanges or duplicate activity. After a preflight error, the previous timestamp and daily cooldown survived a restart. A job waking up after lock made no provider request.
 - `pnpm test:local` passed with 10 browser tests and additional isolated checks. The sample and ordinary Sandbox profiles received 404 for the private batch route.
@@ -60,3 +61,10 @@ Use Plaid MCP guidance when changing the integration. Repeat the acceptance chec
 ## Open questions
 
 No additional product decisions are needed for the desktop change.
+
+## December 22 statement follow-up
+
+- Statement imports use local files and existing account scopes. They add no provider calls or Link sessions (SELECT-001, SELECT-005).
+- Local statements supply posted rows and dated balances for this task. Plaid Statements and on-demand Balance calls would add provider requests. Identity verification and money movement are outside the confirmed scope (SELECT-006, SELECT-011, BAL-001).
+- The disposable browser verified the month picker, posting counts, verified statement coverage and a dated carried-forward balance. It also verified statement import and replay against synthetic accounts. The runner stalled after assertions and its disposable volume was ejected after stopping it.
+- Guided acceptance is pending (CHECK-009, CHECK-012, CHECK-015). Verify one-to-one matches, repeat imports and unchanged provider records with synthetic fixtures. Keep individual account reconciliation results outside this repository.

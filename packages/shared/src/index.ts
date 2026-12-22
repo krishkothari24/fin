@@ -35,6 +35,8 @@ export interface AccountDto {
 
 export type HistoryRange = { start: string; end: string };
 export type StatementPeriod = HistoryRange & { entries: number };
+/** Original statement balances, in cents of card debt. */
+export type CardStatement = StatementPeriod & { opening: number; closing: number };
 export interface HistoryMonth extends HistoryRange {
   posted: number;
   imported: number;
@@ -44,6 +46,7 @@ export interface HistoryMonth extends HistoryRange {
   balances: number;
   firstBalance: string | null;
   lastBalance: string | null;
+  balance: { date: string; value: string; carriedForward: boolean } | null;
   statementDays: number;
 }
 export interface AccountHistory {
@@ -529,6 +532,9 @@ export interface PositionDraft {
 export interface ImportInput {
   /** Dates and row counts only, for reviewed deposit statement activity. */
   periods?: StatementPeriod[];
+  /** An empty array means a Capital One transaction CSV without statement coverage. */
+  cardStatements?: CardStatement[];
+  fillCloses?: boolean;
   adjustBalance?: boolean;
   revision?: string;
   kind: ImportKind;
@@ -538,11 +544,20 @@ export interface ImportInput {
   confirmation?: string;
 }
 export interface ImportResult {
+  closes?: {
+    changes: number;
+    duplicates: number;
+    conflicts: number;
+    outside: number;
+    preview: { date: string; amount: string }[];
+  };
   history?: HistoryRange & {
     outside: number;
     overlap: number;
     addedDays?: number;
     conflictingPeriods?: number;
+    protectedMatched?: number;
+    protectedMissing?: number;
   };
   balanceAfter?: string;
   rows: number;

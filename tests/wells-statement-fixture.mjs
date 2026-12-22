@@ -3,7 +3,13 @@ import { expect } from "@playwright/test";
 
 // Minimal synthetic US Letter fixture, Courier at 10pt. No bank files or
 // external scripts, fonts or PDF generators are required by the test.
-export function wellsPdf(year, may = false, account = "12345001122", closing = "118.00") {
+export function wellsPdf(
+  year,
+  may = false,
+  account = "12345001122",
+  closing = "118.00",
+  activeSavings = false,
+) {
   const commands = [];
   function text(x, y, s) {
     commands.push("BT /F1 10 Tf " + x + " " + (792 - y) + " Td (" + s + ") Tj ET");
@@ -39,17 +45,41 @@ export function wellsPdf(year, may = false, account = "12345001122", closing = "
   text(62, 250, "Totals");
   right(434, 250, "$20.00");
   right(503, 250, "$2.00");
+  if (activeSavings) text(36, 280, "Transaction History (continued)");
   text(36, 300, "Wells Fargo Savings");
   text(36, 320, "Statement period activity summary");
   text(356, 317, "Account number: 12345678999");
   text(65, 335, "Beginning balance on " + month + "/1");
   right(327, 335, "$900.00");
   text(65, 348, "Deposits/Additions");
-  right(327, 348, "0.00");
+  right(327, 348, activeSavings ? "10.00" : "0.00");
   text(65, 360, "Withdrawals/Subtractions");
-  right(327, 360, "0.00");
+  right(327, 360, activeSavings ? "- 4.00" : "0.00");
   text(65, 374, "Ending balance on " + month + "/" + last);
-  right(327, 374, "$900.00");
+  right(327, 374, activeSavings ? "$906.00" : "$900.00");
+  if (activeSavings) {
+    text(36, 398, "Transaction history");
+    text(62, 424, "Date");
+    text(101, 424, "Description");
+    right(428, 412, "Deposits/");
+    right(428, 424, "Additions");
+    text(432, 412, "Withdrawals/Subtra");
+    right(498, 424, "ctions");
+    right(563, 424, "balance");
+    text(62, 438, month + "/5");
+    text(101, 438, "Interest");
+    right(428, 438, "10.00");
+    right(563, 438, "910.00");
+    for (const y of [450, 462]) {
+      text(62, y, month + "/7");
+      text(101, y, "Two identical purchases");
+      right(498, y, "2.00");
+    }
+    right(563, 462, "906.00");
+    text(62, 475, "Totals");
+    right(428, 475, "$10.00");
+    right(498, 475, "$4.00");
+  }
   const stream = commands.join("\n") + "\n";
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -93,6 +123,7 @@ export async function checkWellsPdf(page, dialog, today) {
   assert.equal(sent.length, 0);
   await preview.click();
   await expect(dialog.getByText(/4 of 4 rows/)).toBeVisible();
+  await expect(dialog.getByText(/Fin read 4 posted transactions for this account/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Import rows" })).toBeDisabled();
   assert.equal(sent.length, 1);
   assert.match(JSON.parse(sent[0]).csv, /Refund, Grocery".*,20\.00/);

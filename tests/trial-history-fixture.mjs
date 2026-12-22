@@ -2,6 +2,8 @@ import { strict as assert } from "node:assert";
 import { expect } from "@playwright/test";
 import { summary } from "../scripts/trial-history.mjs";
 import { checkWellsPdf } from "./wells-statement-fixture.mjs";
+import { checkOfflineCard, makeTestCard } from "./card-db-fixture.mjs";
+import { checkOfflineWells } from "./wells-db-fixture.mjs";
 import { checkCoverageAndTransfers } from "./coverage-transfer-fixture.mjs";
 
 // Called only after synthetic accounts have been linked in --trial-check.
@@ -275,6 +277,7 @@ export async function checkHistory({
     where: { accountId_date: { accountId: investment.id, date: new Date(asOf) } },
   });
   assert.equal(closing.current.toString(), "490.75");
+  const card = await makeTestCard(runtime, credit.userId);
   await checkCoverageAndTransfers({
     api,
     app,
@@ -286,6 +289,17 @@ export async function checkHistory({
     investment,
     savings: await db.account.findUniqueOrThrow({ where: { plaidAccountId: mixed[2].account_id } }),
   });
+  await checkOfflineCard({
+    card,
+    page,
+    api,
+    runtime,
+    userId: credit.userId,
+    year: Number(end.slice(0, 4)) - 1,
+    request,
+    linked,
+  });
+  await checkOfflineWells(api, runtime, credit.userId, Number(end.slice(0, 4)) - 1);
   assert.deepEqual(await snapshot(), positions);
   assert.equal(await savedCursors(), oldCursor);
   assert.deepEqual(await balances(), before);

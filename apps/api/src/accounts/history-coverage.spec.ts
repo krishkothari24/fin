@@ -13,7 +13,12 @@ describe("Account history evidence", () => {
       ],
     );
     expect(rows).toHaveLength(25);
-    expect(rows[0]).toMatchObject({ start: "2024-02-17", end: "2024-02-29", posted: 0, statementDays: 13 });
+    expect(rows[0]).toMatchObject({
+      start: "2024-02-17",
+      end: "2024-02-29",
+      posted: 0,
+      statementDays: 13,
+    });
     expect(rows[1].statementDays).toBe(4);
     expect(rows.at(-1)).toMatchObject({
       start: "2026-02-01",
@@ -39,11 +44,47 @@ describe("Account history evidence", () => {
           balances: 1,
           firstBalance: "2026-03-31",
           lastBalance: "2026-03-31",
+          lastBalanceValue: "0.0000",
         },
       ],
       [{ start: "2026-04-01", end: "2026-04-30" }],
+      { date: "2026-02-28", value: "125.0000" },
     );
-    expect(march).toMatchObject({ posted: 3, pending: 1, imported: 2, balances: 1, statementDays: 0 });
-    expect(april).toMatchObject({ posted: 0, first: null, pending: 0, balances: 0, statementDays: 30 });
+    expect(march).toMatchObject({
+      posted: 3,
+      pending: 1,
+      imported: 2,
+      balances: 1,
+      statementDays: 0,
+    });
+    expect(april).toMatchObject({
+      posted: 0,
+      first: null,
+      pending: 0,
+      balances: 0,
+      statementDays: 30,
+    });
+    expect(march.balance).toEqual({
+      date: "2026-03-31",
+      value: "0.0000",
+      carriedForward: false,
+    });
+    expect(april.balance).toEqual({
+      date: "2026-03-31",
+      value: "0.0000",
+      carriedForward: true,
+    });
+  });
+
+  it("carries an earlier snapshot across the first month of the reporting window", () => {
+    const [march] = monthCoverage({ start: "2026-03-15", end: "2026-03-31" }, [], [], {
+      date: "2026-03-14",
+      value: "125.0000",
+    });
+    expect(march.balance).toEqual({
+      date: "2026-03-14",
+      value: "125.0000",
+      carriedForward: true,
+    });
   });
 });

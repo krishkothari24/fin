@@ -28,6 +28,8 @@ import {
   Min,
   ValidateNested,
 } from "class-validator";
+import { ConfigService } from "@nestjs/config";
+import { PERSONAL_ID } from "../local/identity";
 import { Type } from "class-transformer";
 import { PriceUpdateInput, accountKinds, AccountKind, ImportInput, ImportKind } from "@fin/shared";
 import { CurrentUser } from "../auth/current-user.decorator";
@@ -72,7 +74,20 @@ class Period {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) end!: string;
   @IsInt() @Min(0) @Max(5000) entries!: number;
 }
-class HistoryFile extends ImportFile {
+class CardPeriod extends Period {
+  @IsInt() @Min(-999999999999999) @Max(999999999999999) opening!: number;
+  @IsInt() @Min(-999999999999999) @Max(999999999999999) closing!: number;
+}
+class CardFile extends ImportFile {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(26)
+  @ValidateNested({ each: true })
+  @Type(() => CardPeriod)
+  cardStatements?: CardPeriod[];
+  @IsOptional() @IsBoolean() fillCloses?: boolean;
+}
+class HistoryFile extends CardFile {
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
@@ -86,6 +101,7 @@ class ImportsController {
   constructor(
     private readonly imports: ImportsService,
     private readonly db: PrismaService,
+    private readonly config: ConfigService,
   ) {}
   @Post(":id/history")
   history(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() input: HistoryFile) {
@@ -109,7 +125,12 @@ class ImportsController {
     return this.imports.prices(user.id, input);
   }
   @Post(":id")
-  import(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() input: ImportFile) {
+  import(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string, @Body() input: CardFile) {
+    if (input.cardStatements || input.fillCloses !== undefined) {
+      if (!this.config.get("FIN_LOCAL_DIR") || user.id !== PERSONAL_ID || !input.cardStatements)
+        throw new NotFoundException();
+      return linkedHistory(this.db, user.id, id, input, "import");
+    }
     return this.imports.run(user.id, id, input);
   }
   @Delete(":id/activity/:tx")

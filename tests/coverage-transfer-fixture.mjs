@@ -34,7 +34,7 @@ export async function checkCoverageAndTransfers({
   const data = await get(coverage);
   assert.equal(data.start, start);
   assert.equal(data.end, end);
-  assert.equal(data.accounts.length, 4);
+  assert.equal(data.accounts.length, 5);
   assert.doesNotMatch(
     JSON.stringify(data),
     /Wells|Synthetic|Checking|Library|plaidAccountId|access_token|amount|description/,
@@ -54,11 +54,15 @@ export async function checkCoverageAndTransfers({
   const portfolio = await getAccount(investment);
   assert.equal(portfolio.statements, null);
   assert.ok(portfolio.months[0].posted > 0);
-  assert.ok(
-    portfolio.months.some(
-      (m) => m.lastBalance === plusDays(end, -100) || m.firstBalance === plusDays(end, -100),
-    ),
-  );
+  const closeDate = plusDays(end, -100);
+  const closeMonth = portfolio.months.findIndex((m) => m.start <= closeDate && closeDate <= m.end);
+  const carried = portfolio.months[closeMonth + 1];
+  assert.deepEqual(portfolio.months[closeMonth].balance, {
+    date: closeDate,
+    value: "490.7500",
+    carriedForward: false,
+  });
+  assert.deepEqual(carried.balance, { date: closeDate, value: "490.7500", carriedForward: true });
   for (const url of [coverage, review])
     assert.equal((await request(url, undefined, "GET", null)).status, 401);
   for (const query of ["?page=-1", "?month=2025-00", "?view=something", "?accountId=" + linked.id])
@@ -68,8 +72,15 @@ export async function checkCoverageAndTransfers({
   const dialog = page.getByRole("dialog");
   const close = () => dialog.getByRole("button", { name: "Close", exact: true }).click();
   const upload = dialog.locator("input[type=file]");
-  const inspect = (a) => panel.getByRole("button", { name: new RegExp("Check history for " + a.name) });
+  const inspectButton = (a) => page.getByRole("button", { name: new RegExp("Check history for " + a.name) });
+  const inspect = (account) => panel.locator(inspectButton(account));
+  const accountRow = (account) => panel.getByRole("listitem").filter({ has: inspectButton(account) });
   await panel.getByRole("button", { name: "Check history", exact: true }).click();
+  const picker = panel.getByRole("combobox", { name: "History month" });
+  await picker.selectOption(carried.start);
+  await expect(accountRow(investment).getByText("$490.75")).toBeVisible();
+  await expect(accountRow(investment).getByText(/Carried forward/)).toBeVisible();
+  await expect(accountRow(investment).locator("time")).toHaveAttribute("datetime", closeDate);
   await inspect(linked).click();
   await expect(panel.getByText(/Plaid initially requested up to 30 days/)).toBeVisible();
   await panel.getByRole("button", { name: "Add transactions" }).click();
@@ -80,10 +91,10 @@ export async function checkCoverageAndTransfers({
   await dialog.getByRole("button", { name: "Import rows" }).click();
   await expect(dialog.getByRole("status")).toContainText("61 days of statement coverage added");
   await close();
-  const april = new RegExp("April " + year + " .* 30 days checked");
-  await panel.getByRole("button", { name: april }).click();
-  await expect(panel.getByText("Statements cover 30 of 30 days.")).toBeVisible();
-  await expect(panel.getByText("2 posted · 2 from files")).toBeVisible();
+  const april = year + "-04-01";
+  await picker.selectOption(april);
+  await expect(accountRow(linked).getByText("Statement verified")).toBeVisible();
+  await expect(accountRow(linked).getByText("0 Plaid · 2 from files")).toBeVisible();
   await expect(panel.getByRole("link", { name: "View transactions" })).toHaveAttribute(
     "href",
     "/transactions?account=" + linked.id + "&start=" + year + "-04-01&end=" + year + "-04-30",
@@ -109,9 +120,8 @@ export async function checkCoverageAndTransfers({
   await save.click();
   await expect(dialog.getByRole("status")).toContainText("30 days of statement coverage added");
   await close();
-  await panel.getByRole("button", { name: april }).click();
-  await expect(panel.getByText("0 posted · 0 from files")).toBeVisible();
-  await expect(panel.getByText("Statements cover 30 of 30 days.")).toBeVisible();
+  await expect(accountRow(savings).getByText("0 Plaid · 0 from files")).toBeVisible();
+  await expect(accountRow(savings).getByText("Statement verified")).toBeVisible();
   const quiet = {
     kind: "transactions",
     csv: "Date,Description,Amount",
@@ -131,7 +141,6 @@ export async function checkCoverageAndTransfers({
       (await request(historyUrl(savings), { ...quiet, periods: [{ ...quiet.periods[0], ...patch }] })).status,
       400,
     );
-  await panel.getByRole("button", { name: "Balances", exact: true }).click();
   await inspect(investment).click();
   await panel.getByRole("button", { name: "Add balances" }).click();
   await expect(dialog.getByText(/actual daily or monthly closing balances/)).toBeVisible();

@@ -11,24 +11,14 @@ export function WidgetCard({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-[14px] border border-border-subtle bg-surface px-[22px] py-5",
-        span2 && "[grid-column:span_2]",
-        className,
-      )}
-    >
+    <div className={cn("panel px-4 py-5 sm:px-5", span2 && "[grid-column:span_2]", className)}>
       {children}
     </div>
   );
 }
 
 export function WidgetEyebrow({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-      {children}
-    </span>
-  );
+  return <span className="text-[13px] font-semibold text-text-secondary-strong">{children}</span>;
 }
 
 export function EmptyRow({ children }: { children: ReactNode }) {

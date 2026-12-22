@@ -9,6 +9,7 @@ import {
   trialCredentials,
   trialEnv,
   trialSocket,
+  trialRoot,
   requirePrivate,
   replaceCode,
   watchTrialCodes,
@@ -31,12 +32,31 @@ import {
 import { createConnection, createServer } from "node:net";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
-process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 process.umask(0o077);
+// Statement arguments are data, never launcher switches. Finish PDF work
+// before unlocking a real vault, without starting the app or loading Plaid.
+let statementJob;
+if (process.argv[2] === "--trial" && ["--wells", "--capital-one"].includes(process.argv[3])) {
+  const capitalOne = process.argv[3] === "--capital-one";
+  const { statementArguments, readCapitalOneBatch, readWellsBatch, describeStatementBatch } =
+    await import("./statement-batch.mjs");
+  const args = statementArguments(process.argv.splice(3).slice(1));
+  const batch = await (capitalOne ? readCapitalOneBatch : readWellsBatch)(args.files);
+  console.table(describeStatementBatch(batch));
+  if (args.check) process.exit(0);
+  if (args.receipt) {
+    requirePrivate(dirname(args.receipt), true);
+    if (lstatSync(args.receipt, { throwIfNoEntry: false })) throw Error("Choose a new receipt path.");
+  }
+  requirePrivate(trialRoot, true);
+  requirePrivate(resolve(trialRoot, "Fin.asif"));
+  statementJob = { batch, options: args.options, receipt: args.receipt };
+}
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const test = process.argv.includes("--test");
 const trialCheck = process.argv.includes("--trial-check");
 const trialBrowser = trialCheck && process.argv.includes("--browser");
@@ -83,6 +103,7 @@ function reportDependencies(result) {
 }
 if (trial && !trialCheck) {
   const state = await control(stop ? "stop" : "details");
+  if (statementJob && state) throw Error("Close Fin and let the trial vault eject before importing.");
   if (stop || process.argv.includes("--status") || state) {
     console.log(state ?? "The Plaid trial is stopped.");
     process.exit(0);
@@ -90,8 +111,18 @@ if (trial && !trialCheck) {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw Error("Start the Plaid trial in a private interactive Terminal.");
   // Never run a network check for status, stop, or a disposable trial.
-  console.log("Fin · Checking dependency advisories before unlocking the vault…");
-  reportDependencies(await checkDependencies());
+  if (statementJob) {
+    console.log(
+      "Fin · Offline statement " +
+        (statementJob.options.apply ? "import" : "preview") +
+        ". No bank login needed.",
+    );
+    if (spawnSync("pnpm", ["api:build"], { env: trialEnv(), stdio: "ignore" }).status !== 0)
+      throw Error("Build failed before unlock. Run pnpm api:build to check the installation.");
+  } else {
+    console.log("Fin · Checking dependency advisories before unlocking the vault…");
+    reportDependencies(await checkDependencies());
+  }
 }
 const vault = trial ? await mountTrial(trialCheck) : undefined;
 const home = vault?.home ?? (test ? mkdtempSync(resolve(tmpdir(), "fin-test-")) : resolve(".fin-local"));
@@ -106,6 +137,11 @@ if (!test && process.argv.includes("--status")) {
   process.exit(0);
 }
 const data = resolve(home, "postgres");
+if (statementJob) {
+  requirePrivate(data, true);
+  for (const key of ["db-key", "runtime-key"]) requirePrivate(resolve(home, key));
+  if (!databaseVersion(home)) throw Error("This import needs an existing trial database.");
+}
 const activeCluster = () =>
   existsSync(resolve(data, "PG_VERSION")) && spawnSync("pg_ctl", ["-D", data, "status"]).status === 0;
 function announce(message) {
@@ -193,7 +229,7 @@ function secret(name) {
 }
 const password = secret("db-key");
 const runtime = secret("runtime-key");
-const worker = trial ? secret("worker-key") : "";
+const worker = trial && !statementJob ? secret("worker-key") : "";
 const db = "@127.0.0.1:" + pgPort + "/postgres";
 const requestedModel = process.env.OLLAMA_MODEL;
 const portableModel = (requestedModel ? [requestedModel] : ["qwen3.5:9b", "qwen3:4b-instruct"]).find(
@@ -232,7 +268,7 @@ const env = {
   TRUST_PROXY: "0",
   DATABASE_URL: "postgresql://app_runtime:" + runtime + db,
   DIRECT_URL: "postgresql://fin_owner:" + password + db,
-  ENCRYPTION_KEY: Buffer.from(secret("encryption-key"), "hex").toString("base64"),
+  ENCRYPTION_KEY: statementJob ? "" : Buffer.from(secret("encryption-key"), "hex").toString("base64"),
   PLAID_WEBHOOK_URL: "",
   PLAID_ENV: "sandbox",
   SUPABASE_SECRET_KEY: "",
@@ -469,7 +505,7 @@ try {
     console.log("Fin is stopped.");
     process.exit(0);
   }
-  if (build) {
+  if (build && !statementJob) {
     if (trial) console.log("Building the private app and checking the database…");
     run("pnpm", ["api:build"], trial ? { env: trialEnv(), stdio: "ignore" } : {});
     // A running local workspace can continue serving its original hashed chunks.
@@ -525,6 +561,27 @@ try {
     ]);
     pgStarted = true;
     verifyCluster(false);
+  }
+  if (statementJob) {
+    const result = spawnSync(process.execPath, ["apps/api/dist/local/statement-import.js"], {
+      env: { ...trialEnv(), FIN_LOCAL_TRIAL: "guided", FIN_PROCESS_ROLE: "api" },
+      input: JSON.stringify({
+        url: env.DATABASE_URL,
+        batch: statementJob.batch,
+        options: statementJob.options,
+      }),
+      stdio: ["pipe", "pipe", "ignore"],
+      encoding: "utf8",
+      timeout: 60000,
+    });
+    if (result.status !== 0)
+      throw Error("Could not verify the statement import. Run a preview to check saved counts.");
+    const counts = JSON.parse(result.stdout);
+    console.log(JSON.stringify(counts, null, 2));
+    if (statementJob.receipt)
+      writeFileSync(statementJob.receipt, JSON.stringify(counts), { mode: 0o600, flag: "wx", flush: true });
+    shutdown();
+    process.exit(process.exitCode ?? 0);
   }
   if (upgrade) {
     verifyCluster(true);

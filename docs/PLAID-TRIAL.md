@@ -120,10 +120,10 @@ Fin reads each connection completely before inserting missing posted transaction
 
 ### Check data completeness
 
-Go to **Accounts → Check history**. Expand an account and select a month. The rolling window starts on the calendar anniversary two years ago. It can touch 25 calendar months. The counts of blank months omit partial months at either end.
+Go to **Accounts → Check history** and choose a month to compare accounts. The window starts on the calendar anniversary two years ago and can touch 25 calendar months.
 
-- **Activity** shows posted transactions or investment activity, the first and last dates, and how many entries came from files. Pending transactions and removed investment entries are excluded. A blank month may be quiet, predate the account or have missing records. An entry alone cannot establish the rest of the month.
-- **Balances** counts actual saved observations, including a recorded zero. Select a month to check the last day shown. Estimated or carried-forward values do not count.
+- **Posted activity** shows counts by source and lists pending transactions separately. Statement coverage shows how many days have been verified. A month without posted records may be quiet, predate the account or have missing records.
+- **Latest balance** shows the value and date of the most recent saved balance through the end of the selected period. A balance from an earlier month is labeled **Carried forward**. An account with no earlier observation shows **Balance missing**.
 - For eligible bank and card accounts, check the displayed import dates before downloading files. Plaid's original request sets a protected date range even if the institution returned less data. **Add transactions** and **Add balances** open the existing account's import preview. Checking coverage and [reviewing transfers](IMPORTS.md#monthly-reconciliation) read saved data without opening Link.
 
 ### Fill gaps with private statements
@@ -137,12 +137,45 @@ In **Accounts**, use **Add history** next to the existing linked account. Check 
 **Wells Fargo checking and savings.** Download original monthly statements from [Statements & Documents](https://www.wellsfargo.com/help/online-banking/statement-faqs/). In the private trial, select the matching account, then choose up to 26 PDFs together (5 MB and 40 pages per file, 60 MB per batch). Use the original US Letter, English, text-based PDFs. Scans, locked PDFs and other layouts may require a CSV or QFX export.
 
 - Choose **Transactions** for posted entries. Use **Balance history** separately with the same files for the actual statement closing balances. Repeat for each account on a combined statement.
+- When the oldest statement straddles the rolling 24-month cutoff, Fin includes its earlier postings too. This exception applies to a checked Wells Fargo or Capital One transaction statement. The completeness report still shows the rolling two years. The original Plaid date range stays protected.
 - Fin requires one match for the linked account's last four digits in each PDF. It checks the statement totals, printed daily balances and consecutive closing and opening amounts. Duplicate or overlapping statement periods block the batch. A gap between periods is flagged in the preview.
 - Only the first description line is retained. Fin masks long digit strings, but descriptions can still contain personal information. Check the results before saving.
 - The browser reads the PDFs. Preview sends extracted rows and, for activity, statement dates and row counts to the local server. Fin never saves the source PDF or requests the Plaid Statements product. Downloads remain wherever you saved them, outside Fin's encrypted volume.
 - Confirming records the eligible dates of matched periods, including days with no activity. Use **Save coverage** for a statement with no new rows. Conflicting periods receive no new coverage. **Dates without checked statements** lists remaining intervals for this account. CSV, OFX and QFX entries appear as activity only. They do not verify the surrounding dates.
 
-**Capital One credit cards.** Choose the card's transaction download as CSV. Keep the original header, transaction and posting dates, description, debit and credit columns. Check the masked card number if the export includes multiple cards. Use complete days and avoid importing the same month twice. Plaid [limits the initial transaction history for Capital One](https://support.plaid.com/hc/en-us/articles/25349321999511-Why-am-I-not-getting-the-full-transaction-history-for-Capital-One-accounts), so keep the existing connection.
+**Offline Wells Fargo batch import**
+
+For several months or combined checking and savings PDFs, use the local command below. In a private Terminal at the project root, type the command followed by a space, drag only the original statement PDFs into Terminal, then press Return. Replace the example paths with your files.
+
+```sh
+pnpm local:trial:wells --check "/path/to/first.pdf" "/path/to/second.pdf"
+pnpm local:trial:wells "/path/to/first.pdf" "/path/to/second.pdf"
+pnpm local:trial:wells --apply "/path/to/first.pdf" "/path/to/second.pdf"
+```
+
+1. `--check` verifies the files without opening the vault. The reader checks printed totals, daily balances and the opening and closing balances of adjacent periods. A gap in the files is reported. It never invents transactions for missing days.
+2. For a preview or import, close Fin and let the trial volume eject. The second command unlocks the existing vault for a preview. Use the original vault passphrase in Terminal. There is no bank login, Plaid call, AI request or intermediate CSV file.
+3. `--apply` inserts eligible historical activity, checks the saved results again and verifies a repeat would add no rows. It compares month-end balances without editing them. To also add missing eligible historical closes, include `--fill-closes` immediately after `--apply`. Existing balances and current values stay unchanged. The command stops its database and ejects the vault.
+
+Only uniquely matched, linked Wells Fargo USD accounts with the same type and last four digits receive transactions. Check each account's status. `verified` means all the statement postings match one for one by posting date and signed amount. `alreadyImported`, `plaid` and `added` separate earlier imports, provider postings and new rows. Check `balances.missing` separately. `partial` lists months with outstanding activity, including dates protected for Plaid. A mismatch, ambiguity or unavailable connection leaves that account untouched. Check the original statement and Fin's saved entries before retrying.
+
+**Capital One credit cards**
+
+Open **Accounts → Add history → Transactions** for the linked card. Select the original statement PDFs and optionally one matching transaction CSV together. The [upload guide](IMPORTS.md#capital-one-card-statements-on-a-mac) describes the supported layout, safety checks and the separate personal workspace path for a card without Plaid. Keep the existing connection. The importer uses the saved account, leaves provider dates protected and requires no new products or Link sessions.
+
+For an offline batch, drag the same files into a private Terminal after the command. The first command checks the files without unlocking the vault. The second previews the existing account. The last applies eligible activity and missing balances. Omit the CSV path when only PDFs are available.
+
+```sh
+pnpm local:trial:capital-one --check "/path/to/first.pdf" "/path/to/second.pdf" "/path/to/export.csv"
+pnpm local:trial:capital-one "/path/to/first.pdf" "/path/to/second.pdf" "/path/to/export.csv"
+pnpm local:trial:capital-one --apply --fill-closes "/path/to/first.pdf" "/path/to/second.pdf" "/path/to/export.csv"
+```
+
+For either vault command, close Fin first and wait for the encrypted volume to eject. The offline command requires one existing matching linked USD Capital One credit card. It reads only the specified files and checks the printed totals before the unlock prompt. The upload and offline paths use the same parser. The command records no raw statements, calls no Plaid or AI services and ejects the volume when finished. A repeat check runs before commit. A failed verification rolls the batch back.
+
+Check `matched`, `pdfOnly` and `csvOnly` to understand the sources. The verification counts separate imports from Plaid postings. Review `missingMonths`, `balances.missing` and `balances.conflicts` separately. Omit `--fill-closes` to skip balance changes. Only the actual statement closing dates are used. Fin never estimates a calendar month-end value.
+
+When only posting dates differ in the protected Plaid window, the offline importer can still add the earlier history. It requires equal counts of each signed USD amount, dates within seven days and a complete match for every eligible earlier entry after import. It verifies that saved Plaid postings and live balances stayed unchanged. In the receipt, `protectedWindow.differentDates` counts differences still open for review. A `partial` result can indicate that all eligible history was saved while exact dates remain unresolved. Leave the protected transactions alone. `review-overlap` means the import stopped without writing.
 
 ## Scope and checks
 

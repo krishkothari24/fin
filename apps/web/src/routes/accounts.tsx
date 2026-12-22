@@ -56,6 +56,7 @@ export function AccountsRoute() {
   const { connect, starting, connecting } = usePlaidConnect();
   const { reauth, preparingItemId, activeItemId } = useReauth();
   const [collapsedItemIds, setCollapsedItemIds] = useState<Set<string>>(new Set());
+  const [managedId, setManagedId] = useState<string>();
   const [renaming, setRenaming] = useState<AccountDto | null>(null);
   const [file, setFile] = useState<{ id: string; balances: boolean }>();
   const history = trial && accounts?.find((a) => a.id === file?.id && a.source === "plaid");
@@ -122,17 +123,8 @@ export function AccountsRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
-        <div className={trialItems?.length ? "min-w-0 flex-1" : undefined}>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Accounts</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">
-            {trial
-              ? trialItems?.length
-                ? "Syncs on unlock, up to once every 24 hours per connection."
-                : "Private Production trial on this Mac"
-              : "All connected institutions and accounts."}
-          </p>
-        </div>
+      <div className="heading">
+        <h1>Accounts</h1>
         <div className="flex flex-wrap gap-2">
           {trialItems && <SyncAll items={trialItems} />}
           {!trial && (
@@ -171,12 +163,7 @@ export function AccountsRoute() {
                   <h2 className="font-semibold text-text-primary">
                     {trialItems.length ? "Link another institution" : "Connect your accounts"}
                   </h2>
-                  <p>
-                    Choose what to sync, then search Plaid for your US institution. The first logos are
-                    suggestions. You can share multiple accounts in one connection.{" "}
-                    {trialItems.length > 0 &&
-                      "To add or remove an account at a linked institution, use Manage accounts in Plaid below."}
-                  </p>
+                  {!trialItems.length && <p>Select the accounts you want to share in Plaid.</p>}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {trialLinkKinds.map((kind) => (
                       <button
@@ -200,17 +187,17 @@ export function AccountsRoute() {
               )}
               {!!trialItems?.length && (
                 <Link className="text-link inline-block" to="/settings?tab=connected">
-                  {unverified ? "Review and disconnect" : "Check sync, refresh or disconnect"} →
+                  {unverified ? "Review and disconnect" : "Connection settings"} →
                 </Link>
               )}
             </div>
           ) : canLink ? (
             <>
-              Sync is available on request while Fin is connected. Use{" "}
+              To check for updates, open{" "}
               <Link className="text-link" to="/settings?tab=connected">
                 Settings → Refresh
-              </Link>{" "}
-              to load the latest institution data.
+              </Link>
+              .
             </>
           ) : (
             <details>
@@ -240,10 +227,9 @@ export function AccountsRoute() {
           )}
         </div>
       )}
-      {!!accounts?.length && !!items && (
+      {!!accounts?.length && (
         <HistoryCoveragePanel
           accounts={accounts}
-          items={items}
           trial={trial}
           onImport={(id, balances) => setFile({ id, balances })}
         />
@@ -279,13 +265,11 @@ export function AccountsRoute() {
               );
 
             return (
-              <div
-                key={item.id}
-                className="overflow-hidden rounded-[14px] border border-border-subtle bg-surface"
-              >
+              <div key={item.id} className="panel overflow-hidden">
                 <div className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
                   <button
                     type="button"
+                    aria-expanded={!isCollapsed}
                     onClick={() => toggleCollapsed(item.id)}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
@@ -353,42 +337,32 @@ export function AccountsRoute() {
                     ) : (
                       grpAccounts.map((acc) => {
                         const dashHidden = hiddenIds.has(acc.id);
+                        const managed = managedId === acc.id;
+                        const manageId = "manage-account-" + acc.id;
                         return (
-                          <div
-                            key={acc.id}
-                            className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.03] px-5 py-3.5 last:border-b-0"
-                            style={{ opacity: acc.isHidden ? 0.55 : 1 }}
-                          >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[13.5px] font-medium text-text-primary">
-                                  {acc.name}
+                          <div key={acc.id} className="border-b px-4 py-3 last:border-b-0 sm:px-5">
+                            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                              <div className="min-w-0">
+                                <p className="font-medium">{acc.name}</p>
+                                <p className="muted">
+                                  {[
+                                    acc.subtype,
+                                    acc.mask && "•••• " + acc.mask,
+                                    acc.isHidden && "Excluded from totals",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                                <span className="font-semibold tabular-nums">
+                                  {acc.currentBalance == null
+                                    ? "—"
+                                    : formatMoney(acc.currentBalance, acc.currency)}
                                 </span>
-                                {acc.subtype && (
-                                  <span className="rounded-[5px] bg-white/5 px-1.5 py-0.5 text-[10px] text-text-faint">
-                                    {acc.subtype}
-                                  </span>
-                                )}
-                                {acc.isHidden && (
-                                  <span className="rounded-[5px] bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger">
-                                    Excluded from totals
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-0.5 text-[11.5px] text-text-faint">
-                                •••• {acc.mask ?? "----"}
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3">
-                              <div className="tabular-nums text-[14px] font-semibold text-text-primary">
-                                {acc.currentBalance == null
-                                  ? "—"
-                                  : formatMoney(acc.currentBalance, acc.currency)}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-3">
                                 {acc.source === "import" && (
                                   <Link className="text-link" to={"/import?account=" + acc.id}>
-                                    Update / Import
+                                    Update or import
                                   </Link>
                                 )}
                                 {trial &&
@@ -406,39 +380,54 @@ export function AccountsRoute() {
                                   )}
                                 <button
                                   type="button"
-                                  title="Rename this account"
-                                  onClick={() => setRenaming(acc)}
-                                  className="whitespace-nowrap text-[11px] font-medium text-text-faint hover:text-text-primary"
+                                  className="btn !gap-1 !px-2 !py-1"
+                                  aria-label={"Manage " + acc.name}
+                                  aria-controls={manageId}
+                                  aria-expanded={managed}
+                                  onClick={() => setManagedId(managed ? undefined : acc.id)}
                                 >
-                                  Rename
+                                  Manage{" "}
+                                  <ChevronDown size={13} className={managed ? "rotate-180" : undefined} />
                                 </button>
-                                {trial && localLink && item.source === "plaid" && item.accounts > 1 && (
-                                  <button
-                                    type="button"
-                                    className="whitespace-nowrap text-[11px] font-medium text-text-muted hover:text-danger disabled:opacity-60"
-                                    disabled={localLink.starting || localLink.connecting}
-                                    aria-label={`Disconnect ${acc.name} in Plaid`}
-                                    onClick={() =>
-                                      void localLink.manageAccounts(item.id, {
-                                        id: acc.id,
-                                        label: acc.name + (acc.mask ? " · ••" + acc.mask : ""),
-                                      })
-                                    }
-                                  >
-                                    Disconnect in Plaid
-                                  </button>
-                                )}
+                              </div>
+                            </div>
+                            <div
+                              id={manageId}
+                              hidden={!managed}
+                              className={cn(
+                                "mt-3 flex-wrap items-center gap-3 border-t pt-3",
+                                managed && "flex",
+                              )}
+                            >
+                              <button className="btn !py-1.5" type="button" onClick={() => setRenaming(acc)}>
+                                Rename
+                              </button>
+                              {trial && localLink && item.source === "plaid" && item.accounts > 1 && (
                                 <button
                                   type="button"
-                                  title="Toggle dashboard card visibility"
-                                  onClick={() => toggleDashboardHide(acc.id)}
-                                  className={cn(
-                                    "whitespace-nowrap text-[11px] font-medium",
-                                    dashHidden ? "text-accent" : "text-text-faint",
-                                  )}
+                                  className="btn !py-1.5 hover:text-danger"
+                                  disabled={localLink.starting || localLink.connecting}
+                                  aria-label={`Disconnect ${acc.name} in Plaid`}
+                                  onClick={() =>
+                                    void localLink.manageAccounts(item.id, {
+                                      id: acc.id,
+                                      label: acc.name + (acc.mask ? " · ••" + acc.mask : ""),
+                                    })
+                                  }
                                 >
-                                  {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
+                                  Disconnect in Plaid
                                 </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Toggle dashboard card visibility"
+                                onClick={() => toggleDashboardHide(acc.id)}
+                                className="btn !py-1.5"
+                              >
+                                {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
+                              </button>
+                              <div className="flex items-center gap-2 text-text-muted">
+                                <span>Exclude from totals</span>
                                 <button
                                   type="button"
                                   aria-label={"Exclude " + acc.name + " from totals"}

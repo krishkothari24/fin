@@ -11,7 +11,7 @@ export function applyLocalRoutes(app: NestExpressApplication, port: number, root
   app.use((req: Request, res: Response, next: NextFunction) => {
     // The PDF worker reads transferred bytes only. Give its response a
     // separate policy without network access or additional scripts.
-    const pdfWorker = trial && req.path === reader;
+    const pdfWorker = req.path === reader;
     // Keep scripts and network connections on the app origin. Only the
     // single-use, separate Link tab can load the Plaid SDK.
     res.setHeader(
@@ -22,7 +22,7 @@ export function applyLocalRoutes(app: NestExpressApplication, port: number, root
         trial ? "form-action 'none'" : "form-action 'self'",
         "frame-ancestors 'none'",
         "frame-src 'none'",
-        trial && !pdfWorker ? "worker-src " + origin + reader : "worker-src 'none'",
+        !pdfWorker ? "worker-src " + origin + reader : "worker-src 'none'",
         "object-src 'none'",
         pdfWorker ? "connect-src 'none'" : "connect-src 'self'",
         pdfWorker ? "script-src 'none'" : "script-src 'self'",

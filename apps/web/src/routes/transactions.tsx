@@ -1,12 +1,12 @@
 import { Link, useSearchParams } from "react-router";
 import { categoryLabel } from "@/lib/schemas/budget";
 import { PLAID_PRIMARY_CATEGORIES, transactionReports } from "@fin/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useAccounts, useSpending, useTransactions } from "@/lib/queries";
 import { currentDay, formatDate, money, signedTransactionAmount } from "@/lib/format";
 import { TransactionRowDetail } from "@/components/transactions/transaction-row-detail";
 import { MerchantRules } from "@/components/transactions/merchant-rules";
-import { Search, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 
 const PAGE_SIZE = 25;
 export function TransactionsRoute() {
@@ -31,6 +31,10 @@ export function TransactionsRoute() {
   const [status, setStatus] = useState("");
   const [from, setFrom] = useState(params.get("start") ?? "");
   const [to, setTo] = useState(params.get("end") ?? "");
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(category || from || to));
+  const filtersId = useId();
+  const advancedFilterCount =
+    Number(Boolean(category)) + Number(Boolean(status)) + Number(Boolean(from || to));
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(id ?? null);
   useEffect(() => {
@@ -123,14 +127,14 @@ export function TransactionsRoute() {
         </div>
       )}
       {!id && (
-        <div className="mb-4 grid gap-2" onChange={() => setPage(0)}>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(270px,2fr)_repeat(3,minmax(150px,1fr))]">
-            <label className="relative">
+        <div className="mb-4 grid gap-3" onChange={() => setPage(0)}>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(130px,230px)_auto]">
+            <label className="relative col-span-2 sm:col-span-1">
               <Search className="absolute top-3 left-3 text-text-muted" size={15} />
               <input
                 className="input w-full !pl-9"
                 aria-label="Search transactions"
-                placeholder="Name, merchant, note or tag"
+                placeholder="Search by name, merchant, note or tag"
                 maxLength={500}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -151,69 +155,87 @@ export function TransactionsRoute() {
                   </option>
                 ))}
             </select>
-            <select
-              aria-label="Filter category"
-              className="input min-w-0"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {categoryLabel(c)}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter status"
-              disabled={lockStatus}
-              className="input min-w-0"
-              value={lockStatus ? (report === "pending" ? "pending" : "posted") : status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">All statuses</option>
-              <option value="pending">Pending only</option>
-              <option value="posted">Posted only</option>
-            </select>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex min-w-0 items-center gap-2 text-text-muted">
-              From
-              <input
-                className="input"
-                type="date"
-                value={from}
-                max={to || undefined}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </label>
-            <label className="inline-flex min-w-0 items-center gap-2 text-text-muted">
-              To
-              <input
-                className="input"
-                type="date"
-                value={to}
-                min={from || undefined}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </label>
             <button
+              type="button"
+              aria-controls={filtersId}
+              aria-expanded={filtersOpen}
               className="btn"
-              onClick={() => {
-                setPage(0);
-                setFrom(today.slice(0, 8) + "01");
-                setTo(today);
-              }}
+              onClick={() => setFiltersOpen(!filtersOpen)}
             >
-              This month
+              <SlidersHorizontal size={15} />
+              Filters{advancedFilterCount ? " (" + advancedFilterCount + ")" : ""}
             </button>
-            {(search || category || account || status || from || to) && (
-              <button className="text-link p-2" onClick={reset}>
-                <X size={14} />
-                Clear filters
-              </button>
-            )}
           </div>
+          <div
+            id={filtersId}
+            hidden={!filtersOpen}
+            className={filtersOpen ? "panel grid gap-3 p-3 sm:p-4" : undefined}
+          >
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select
+                aria-label="Filter category"
+                className="input min-w-0"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {categoryLabel(c)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter status"
+                disabled={lockStatus}
+                className="input min-w-0"
+                value={lockStatus ? (report === "pending" ? "pending" : "posted") : status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">All statuses</option>
+                <option value="pending">Pending only</option>
+                <option value="posted">Posted only</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-w-0 items-center gap-2 text-text-muted">
+                From
+                <input
+                  className="input"
+                  type="date"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+              </label>
+              <label className="inline-flex min-w-0 items-center gap-2 text-text-muted">
+                To
+                <input
+                  className="input"
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </label>
+              <button
+                className="btn"
+                onClick={() => {
+                  setPage(0);
+                  setFrom(today.slice(0, 8) + "01");
+                  setTo(today);
+                }}
+              >
+                This month
+              </button>
+            </div>
+          </div>
+          {(search || category || account || status || from || to) && (
+            <button type="button" className="text-link justify-self-start" onClick={reset}>
+              <X size={14} />
+              Clear filters
+            </button>
+          )}
         </div>
       )}
       <div className="panel overflow-hidden" aria-busy={isPlaceholderData || isLoading}>

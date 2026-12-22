@@ -1,6 +1,6 @@
 import { EntryEditor } from "@/components/entry-editor";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StatementError } from "@/lib/wells-statement";
+import { StatementError } from "@/lib/statement-pdf";
 import { prepareStatement } from "@/lib/statement-csv";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
@@ -14,6 +14,7 @@ import {
   type ImportResult,
   type ImportKind,
   type StatementPeriod,
+  type CardStatement,
 } from "@fin/shared";
 import { useAccounts, useLiabilities } from "@/lib/queries";
 import { currentDay, money } from "@/lib/format";
@@ -201,11 +202,20 @@ export function FileForm({
     suffix: string;
     count: number;
     pending: number;
-    pdf?: { files: number; start: string; end: string; gaps: number; periods?: StatementPeriod[] };
+    pdf?: {
+      files: number;
+      start: string;
+      end: string;
+      gaps: number;
+      periods?: StatementPeriod[];
+      cardStatements?: CardStatement[];
+      sourceCounts?: { matched: number; pdfOnly: number; csvOnly: number };
+    };
   } | null>(null);
   const [reading, setReading] = useState(false);
   const activeRead = useRef<AbortController | null>(null);
   useEffect(() => () => activeRead.current?.abort(), []);
+  const [fillCloses, setFillCloses] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
   const canReadOfx = kind === "transactions" && ["credit", "depository"].includes(account.type);
   const [asOf, setAsOf] = useState(currentDay());
@@ -219,13 +229,25 @@ export function FileForm({
     account.type === "depository" &&
     /\bwells\s+fargo\b/i.test(account.institutionName ?? "") &&
     /^\d{4}$/.test(account.mask ?? "");
-  const fileLabel = canReadWells
+  const canReadCard =
+    isLocal &&
+    account.type === "credit" &&
+    /\bcapital\s*one\b/i.test(account.institutionName ?? "") &&
+    (linked ? /^\d{4}$/.test(account.mask ?? "") : account.source === "import" && !history);
+  const canReadPdf = canReadCard || canReadWells;
+  const cycles = statement?.pdf?.cardStatements;
+  const counts = statement?.pdf?.sourceCounts;
+  const fileLabel = canReadCard
     ? history
-      ? "Choose Wells Fargo PDFs or a balance CSV"
-      : "Choose Wells Fargo PDFs or a CSV, OFX or QFX file"
-    : canReadOfx
-      ? "Choose a CSV, OFX or QFX file"
-      : "Choose a CSV file";
+      ? "Choose Capital One PDFs or a balance CSV"
+      : "Choose Capital One PDFs and an optional CSV"
+    : canReadWells
+      ? history
+        ? "Choose Wells Fargo PDFs or a balance CSV"
+        : "Choose Wells Fargo PDFs or a CSV, OFX or QFX file"
+      : canReadOfx
+        ? "Choose a CSV, OFX or QFX file"
+        : "Choose a CSV file";
   const kinds: ImportKind[] = invest
     ? linked
       ? ["balances"]
@@ -235,16 +257,28 @@ export function FileForm({
   const sources = prepared?.accounts;
   const source = sources?.length === 1 ? sources[0] : sources?.find((s) => s.value === sourceId);
   // Never fall back to uploading the whole file when a selection is missing.
-  const selectedCsv = prepared ? source?.csv : csv;
+  const wrongCard =
+    canReadCard &&
+    linked &&
+    source?.label.match(/^••••(\d{4})$/)?.[1] &&
+    !source.label.endsWith(account.mask!);
+  const selectedCsv = wrongCard ? undefined : prepared ? source?.csv : csv;
+  const cardExport =
+    canReadCard &&
+    !history &&
+    !!source &&
+    selectedCsv?.startsWith("Transaction Date,Posted Date,Description,Category,Debit,Credit\n");
   const action = useMutation({
-    gcTime: linked ? 0 : undefined,
+    gcTime: linked || canReadCard ? 0 : undefined,
     mutationFn: (confirmation?: string) => {
       if (!selectedCsv) throw Error("Choose a source account before previewing the import.");
       return api.post<ImportResult>("/imports/" + account.id + (linked ? "/history" : ""), {
         csv: selectedCsv,
         kind,
-        expensesPositive: statement ? false : positive,
+        expensesPositive: statement || cardExport ? false : positive,
         periods: statement?.pdf?.periods,
+        cardStatements: cycles ?? (cardExport ? [] : undefined),
+        fillCloses: cycles ? fillCloses : undefined,
         asOf,
         confirmation,
       } satisfies ImportInput);
@@ -260,7 +294,13 @@ export function FileForm({
     },
   });
   const result = action.data;
-  const canApply = !!(result?.changes || result?.history?.addedDays);
+  const alreadySaved = (result?.duplicates ?? 0) + (result?.history?.protectedMatched ?? 0);
+  const outsideWindow =
+    (result?.history?.outside ?? 0) -
+    (result?.history?.protectedMatched ?? 0) -
+    (result?.history?.protectedMissing ?? 0);
+  const canApply = !!(result?.changes || result?.history?.addedDays || result?.closes?.changes);
+  const requireReview = linked || !!cycles || cardExport;
   function clear() {
     action.reset();
     setConfirmed(false);
@@ -300,7 +340,22 @@ export function FileForm({
           </div>
         )}
       </div>
-      {linked ? (
+      {canReadCard ? (
+        <div className="grid gap-1 text-[13px] leading-relaxed text-text-secondary-strong">
+          <p>
+            {history
+              ? "Choose up to 26 Capital One PDFs or a Date, Balance CSV. Fin adds missing statement balances on the dates they closed."
+              : "Choose up to 26 original Capital One card statements together. You can include one transaction CSV for the same card. Fin checks the totals and counts overlapping transactions once."}
+          </p>
+          <p>
+            {linked
+              ? "The current balance, saved snapshots and Plaid history stay unchanged."
+              : "Check the card ending before you confirm. Your current balance and saved snapshots stay unchanged."}{" "}
+            PDFs stay in this browser. Only extracted rows and statement totals go to your local Fin app.
+          </p>
+          {!history && <p>For transactions alone, you can also choose one CSV, OFX or QFX file.</p>}
+        </div>
+      ) : linked ? (
         <div className="text-[13px] leading-relaxed text-text-secondary-strong">
           {history
             ? canReadWells
@@ -312,7 +367,9 @@ export function FileForm({
             <p className="mt-2">
               Choose up to 26 original Wells Fargo monthly PDFs together. Fin reads them in this browser and
               checks totals for the account ending in {account.mask}. Preview sends extracted rows, period
-              dates and row counts to your local app. The PDFs stay in the browser.
+              dates and row counts to your local app. The PDFs stay in the browser.{" "}
+              {!history &&
+                "Fin includes the full statement that crosses the 24-month cutoff. Dates covered by Plaid stay protected."}
             </p>
           )}
         </div>
@@ -360,7 +417,7 @@ export function FileForm({
             />
           </FormField>
         )}
-        {kind === "transactions" && !statement && (
+        {kind === "transactions" && !statement && (!canReadCard || (!!csv && !cardExport)) && (
           <FormField label="How does your statement show purchases?">
             <select
               className="input"
@@ -380,10 +437,10 @@ export function FileForm({
           {reading ? "Checking statement…" : fileLabel}
           <input
             type="file"
-            multiple={canReadWells}
+            multiple={canReadPdf}
             accept={
               (canReadOfx ? ".csv,text/csv,.ofx,.qfx" : ".csv,text/csv") +
-              (canReadWells ? ",.pdf,application/pdf" : "")
+              (canReadPdf ? ",.pdf,application/pdf" : "")
             }
             aria-label={fileLabel}
             className="sr-only"
@@ -398,9 +455,9 @@ export function FileForm({
               setFileSelected(true);
               setStatement(null);
               if (files.some((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf")) {
-                if (!canReadWells || !account.mask) {
+                if (!canReadPdf || (linked && !account.mask)) {
                   setError(
-                    "PDF import is available for linked Wells Fargo deposit accounts with a four-digit ending.",
+                    "Choose a supported Wells Fargo deposit account or Capital One credit card to import PDFs.",
                   );
                   return;
                 }
@@ -408,12 +465,13 @@ export function FileForm({
                 activeRead.current = controller;
                 setReading(true);
                 try {
-                  const { readWellsPdfs } = await import("@/lib/wells-pdf");
-                  const { csv: converted, ...summary } = await readWellsPdfs(
+                  const { readStatementFiles } = await import("@/lib/statement-files");
+                  const { csv: converted, ...summary } = await readStatementFiles(
                     files,
-                    account.mask,
+                    account.mask ?? "",
                     history,
                     controller.signal,
+                    canReadCard,
                   );
                   if (controller.signal.aborted) return;
                   setStatement(summary);
@@ -494,6 +552,12 @@ export function FileForm({
                 Totals checked for {statement.pdf.files}{" "}
                 {statement.pdf.files === 1 ? "statement" : "statements"} · {statement.pdf.start} through{" "}
                 {statement.pdf.end}.
+                {counts && (
+                  <span className="block">
+                    {counts.matched} in both sources counted once · {counts.pdfOnly} only in PDFs ·{" "}
+                    {counts.csvOnly} only in CSV
+                  </span>
+                )}
                 {statement.pdf.gaps > 0 && (
                   <span className="block text-alert">
                     Some periods are missing between these statements. You can add them separately.
@@ -506,6 +570,20 @@ export function FileForm({
                 balance stays unchanged.
                 {statement.pending ? " Skipped " + statement.pending + " pending." : ""}
               </p>
+            )}
+            {cycles && (
+              <label className="mt-3 flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={fillCloses}
+                  onChange={(event) => {
+                    clear();
+                    setFillCloses(event.target.checked);
+                  }}
+                />
+                Include missing balances on the statement closing dates
+              </label>
             )}
             <button
               type="button"
@@ -597,6 +675,11 @@ export function FileForm({
           </div>
         )}
       </fieldset>
+      {wrongCard && (
+        <p role="alert" className="text-danger">
+          Choose rows for the linked card. The ending digits differ.
+        </p>
+      )}
       {(action.error || error || prepared?.error) && (
         <p role="alert" className="text-danger">
           {error || prepared?.error || action.error?.message}
@@ -605,22 +688,108 @@ export function FileForm({
       {result && !result.applied && (
         <div className="grid gap-3">
           <h2>Review import</h2>
-          <p>
-            {result.changes} of {result.rows} {result.rows === 1 ? "row" : "rows"} to import ·{" "}
-            {result.duplicates} {result.duplicates === 1 ? "duplicate" : "duplicates"} skipped
-          </p>
-          {result.history && (
-            <p className="muted">
-              {result.history.start > result.history.end
-                ? "These dates fall inside the protected Plaid window."
-                : "Eligible posting dates are " +
-                  result.history.start +
-                  " through " +
-                  result.history.end +
-                  "."}{" "}
-              Skipped {result.history.outside} outside the date range and {result.history.overlap} on dates
-              already saved.
+          {result.history?.protectedMatched !== undefined ? (
+            <div className="grid grid-cols-3 gap-2 rounded-xl border p-3 text-sm">
+              <div>
+                <strong className="block text-lg tabular-nums">{result.changes}</strong>To add
+              </div>
+              <div>
+                <strong className="block text-lg tabular-nums">{alreadySaved}</strong>Already in Fin
+              </div>
+              <div>
+                <strong className="block text-lg tabular-nums">
+                  {result.rows - result.changes - alreadySaved}
+                </strong>
+                Left out
+              </div>
+            </div>
+          ) : (
+            <p>
+              {result.changes} of {result.rows} {result.rows === 1 ? "row" : "rows"} to import ·{" "}
+              {result.duplicates} {result.duplicates === 1 ? "duplicate" : "duplicates"} skipped
             </p>
+          )}
+          {result.history && (statement?.pdf || cardExport) && !history ? (
+            <p className="muted">
+              {result.rows === 0
+                ? "The statements show no posted transactions for this account."
+                : `Fin read ${result.rows} posted ${result.rows === 1 ? "transaction" : "transactions"} for this account.`}
+              {result.history.protectedMatched !== undefined && (
+                <span className="block">
+                  {result.history.protectedMatched} already recorded in the Plaid window.
+                  {!!result.duplicates && " " + result.duplicates + " already imported from files."}
+                  {!!result.history.protectedMissing && (
+                    <span className="text-alert">
+                      {" "}
+                      {result.history.protectedMissing} in that window couldn’t be matched and were left out.
+                      Check the next sync.
+                    </span>
+                  )}
+                </span>
+              )}
+              {outsideWindow > 0 && (
+                <>
+                  {" "}
+                  Fin skipped {outsideWindow} outside the import dates.
+                  {linked && " The Plaid window stays protected."}
+                </>
+              )}
+              {result.history.overlap > 0 && (
+                <>
+                  {" "}
+                  Review {result.history.overlap} {result.history.overlap === 1 ? "entry" : "entries"} on
+                  dates that already have other saved activity.
+                </>
+              )}
+              {result.history.start <= result.history.end && (
+                <>
+                  {" "}
+                  Import dates run from {result.history.start} through {result.history.end}.
+                </>
+              )}
+            </p>
+          ) : (
+            result.history && (
+              <p className="muted">
+                {result.history.start > result.history.end
+                  ? "These dates fall inside the protected Plaid window."
+                  : "Eligible posting dates are " +
+                    result.history.start +
+                    " through " +
+                    result.history.end +
+                    "."}{" "}
+                Skipped {result.history.outside} outside the date range and {result.history.overlap} on dates
+                already saved.
+              </p>
+            )
+          )}
+          {result.closes && (
+            <div className="rounded-lg border p-3 text-sm">
+              <p>
+                {result.closes.changes} new statement {result.closes.changes === 1 ? "balance" : "balances"} ·{" "}
+                {result.closes.duplicates} already saved
+              </p>
+              {!!result.closes.conflicts && (
+                <p className="text-alert">
+                  {result.closes.conflicts} closing dates have a different balance saved. Fin will keep the
+                  existing values.
+                </p>
+              )}
+              {!!result.closes.outside && (
+                <p className="muted">{result.closes.outside} outside the historical balance window.</p>
+              )}
+              {!!result.closes.changes && (
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-accent">Review new closing balances</summary>
+                  {result.closes.preview.map((r) => (
+                    <div className="row justify-between" key={r.date}>
+                      <span>{r.date}</span>
+                      <span>{money(r.amount)}</span>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
           )}
           {!!result.history?.addedDays && (
             <p className="muted">
@@ -675,10 +844,11 @@ export function FileForm({
           )}
         </div>
       )}
-      {linked && result && !result.applied && canApply && (
+      {requireReview && result && !result.applied && canApply && (
         <label className="flex items-start gap-2 text-[13px]">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />I
-          checked the account, dates and amounts for {account.name}.
+          checked the account, dates and amounts for {account.name}
+          {cycles && statement?.suffix ? " ending in " + statement.suffix : ""}.
         </label>
       )}
       {result?.applied && (
@@ -686,6 +856,10 @@ export function FileForm({
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 size={16} />
             {result.changes} {result.changes === 1 ? "row" : "rows"} imported
+            {!!result.closes?.changes &&
+              " · " +
+                result.closes.changes +
+                (result.closes.changes === 1 ? " closing balance added" : " closing balances added")}
             {!!result.history?.addedDays &&
               " · " + result.history.addedDays + " days of statement coverage added"}
           </span>
@@ -718,16 +892,20 @@ export function FileForm({
           </button>
           <button
             className="primary"
-            disabled={action.isPending || !canApply || (linked && !confirmed)}
+            disabled={action.isPending || !canApply || (requireReview && !confirmed)}
             onClick={() => action.mutate(result.confirmation)}
           >
-            {history
-              ? "Import balances"
-              : positions
-                ? "Replace holdings"
-                : !result.changes && result.history?.addedDays
-                  ? "Save coverage"
-                  : "Import rows"}
+            {result.closes?.changes
+              ? result.changes
+                ? "Import transactions and balances"
+                : "Import balances"
+              : history
+                ? "Import balances"
+                : positions
+                  ? "Replace holdings"
+                  : !result.changes && result.history?.addedDays
+                    ? "Save coverage"
+                    : "Import rows"}
           </button>
         </div>
       )}
@@ -771,6 +949,7 @@ export function ImportRoute() {
           <p className="mt-2 text-text-secondary">
             Add a USD balance, then enter records by hand or import CSV files. Bank and card accounts also
             accept OFX and QFX statements.
+            {isLocal && " For Capital One PDFs, choose Credit card and enter Capital One as the institution."}
           </p>
         </div>
       ) : (

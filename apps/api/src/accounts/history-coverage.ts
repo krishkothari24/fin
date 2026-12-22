@@ -4,10 +4,12 @@ import { historyReady, statementRange } from "../imports/linked-history";
 import { gaps, intersect, lengthInDays, readPeriods, within } from "../imports/statement-periods";
 import type { PrismaService } from "../prisma/prisma.service";
 
-type Observation = Omit<HistoryMonth, "start" | "end" | "statementDays"> & {
+type Observation = Omit<HistoryMonth, "start" | "end" | "statementDays" | "balance"> & {
   month: string;
   accountId: string;
+  lastBalanceValue: string | null;
 };
+type Balance = { date: string; value: string };
 
 /** Use the exact same rolling dates as backfill. At most 25 calendar labels,
  * since the two anniversary months each contribute only their visible days. */
@@ -15,12 +17,16 @@ export function monthCoverage(
   window: HistoryRange,
   observations: Observation[],
   periods: HistoryRange[],
+  openingBalance: Balance | null = null,
 ): HistoryMonth[] {
   const months = new Map(observations.map((r) => [r.month, r]));
   const result: HistoryMonth[] = [];
+  let latestBalance = openingBalance;
   for (let month = monthOf(window.start); month <= monthOf(window.end); month = monthOf(month, 1)) {
     const range = intersect({ start: month + "-01", end: lastDay(month) }, window)!;
     const data = months.get(month);
+    if (data?.lastBalance && data.lastBalanceValue != null)
+      latestBalance = { date: data.lastBalance, value: data.lastBalanceValue };
     result.push({
       ...range,
       posted: data?.posted ?? 0,
@@ -31,14 +37,18 @@ export function monthCoverage(
       balances: data?.balances ?? 0,
       firstBalance: data?.firstBalance ?? null,
       lastBalance: data?.lastBalance ?? null,
+      balance: latestBalance && {
+        ...latestBalance,
+        carriedForward: latestBalance.date < range.start,
+      },
       statementDays: within(periods, range).reduce((sum, p) => sum + lengthInDays(p), 0),
     });
   }
   return result;
 }
 
-/** Local evidence only. A sync or an isolated row never certifies the days
- * around it. Avoid selecting merchant names, amounts, tokens or file text. */
+/** A sync or an isolated posting never certifies the days around it.
+ * Read balances and posting counts without individual transaction details. */
 export async function historyCoverage(
   db: PrismaService,
   userId: string,
@@ -52,6 +62,12 @@ export async function historyCoverage(
       type: true,
       currency: true,
       statementPeriods: true,
+      snapshots: {
+        where: { date: { lt: new Date(window.start) }, current: { not: null } },
+        orderBy: { date: "desc" },
+        take: 1,
+        select: { date: true, current: true },
+      },
       item: {
         select: {
           source: true,
@@ -70,7 +86,10 @@ export async function historyCoverage(
     ? await db.transaction.groupBy({
         by: ["accountId"],
         where: {
-          account: { item: { userId, source: "plaid" }, type: { in: ["depository", "credit"] } },
+          account: {
+            item: { userId, source: "plaid" },
+            type: { in: ["depository", "credit"] },
+          },
           NOT: { plaidTransactionId: { startsWith: "history:" } },
         },
         _min: { date: true, authorizedDate: true },
@@ -89,16 +108,17 @@ export async function historyCoverage(
       SELECT a.id, a.type, i.source FROM accounts a JOIN plaid_items i ON i.id=a.item_id
       WHERE i.user_id=${userId}::uuid
     ), observations AS (
-      SELECT a.id, t.date, t.pending, false AS balance,
+      SELECT a.id, t.date, t.pending, false AS balance, NULL::numeric AS current,
         (a.source='import' OR t.plaid_transaction_id LIKE 'history:%') AS imported
       FROM owned a JOIN transactions t ON t.account_id=a.id
       WHERE a.type<>'investment' AND t.date BETWEEN ${window.start}::date AND ${window.end}::date
       UNION ALL
-      SELECT a.id, t.date, false, false, a.source='import'
+      SELECT a.id, t.date, false, false, NULL::numeric, a.source='import'
       FROM owned a JOIN investment_transactions t ON t.account_id=a.id
       WHERE a.type='investment' AND t.removed_at IS NULL AND t.date BETWEEN ${window.start}::date AND ${window.end}::date
       UNION ALL
-      SELECT a.id, s.date, false, true, false FROM owned a JOIN balance_snapshots s ON s.account_id=a.id
+      SELECT a.id, s.date, false, true, s.current, false
+      FROM owned a JOIN balance_snapshots s ON s.account_id=a.id
       WHERE s.current IS NOT NULL AND s.date BETWEEN ${window.start}::date AND ${window.end}::date
     )
     SELECT id AS "accountId", to_char(date,'YYYY-MM') AS month,
@@ -109,7 +129,8 @@ export async function historyCoverage(
       (max(date) FILTER (WHERE NOT pending AND NOT balance))::text AS last,
       (count(*) FILTER (WHERE balance))::int AS balances,
       (min(date) FILTER (WHERE balance))::text AS "firstBalance",
-      (max(date) FILTER (WHERE balance))::text AS "lastBalance"
+      (max(date) FILTER (WHERE balance))::text AS "lastBalance",
+      ((array_agg(current ORDER BY date DESC) FILTER (WHERE balance))[1])::text AS "lastBalanceValue"
     FROM observations GROUP BY id, to_char(date,'YYYY-MM')`;
   const byAccount = new Map<string, Observation[]>();
   for (const row of rows) {
@@ -119,7 +140,7 @@ export async function historyCoverage(
   }
   return {
     ...window,
-    accounts: accounts.map(({ id, type, currency, item, statementPeriods }): AccountHistory => {
+    accounts: accounts.map(({ id, type, currency, item, statementPeriods, snapshots }): AccountHistory => {
       const covered = readPeriods(statementPeriods, window);
       let statements: AccountHistory["statements"] = null;
       if (trial && item.source === "plaid" && currency === "USD" && ["depository", "credit"].includes(type)) {
@@ -136,7 +157,19 @@ export async function historyCoverage(
           unchecked: eligible ? gaps(eligible, covered) : [],
         };
       }
-      return { accountId: id, statements, months: monthCoverage(window, byAccount.get(id) ?? [], covered) };
+      const opening = snapshots[0];
+      const openingBalance =
+        opening?.current == null
+          ? null
+          : {
+              date: opening.date.toISOString().slice(0, 10),
+              value: opening.current.toString(),
+            };
+      return {
+        accountId: id,
+        statements,
+        months: monthCoverage(window, byAccount.get(id) ?? [], covered, openingBalance),
+      };
     }),
   };
 }

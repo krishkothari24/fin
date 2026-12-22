@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { cardPdf, cardCsv } from "./card-fixture.mjs";
 import { randomUUID } from "node:crypto";
 
 const password = "testing-" + randomUUID();
@@ -42,8 +43,17 @@ test("overview, chart controls, sample chat citations and portfolio", async ({ p
   await expect(page.getByText(/Full month/)).toBeVisible();
   await page.getByRole("button", { name: "3M" }).click();
   await expect(page.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("button", { name: "Reports", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await page.locator("main").getByRole("link", { name: "Monthly report" }).click();
   await expect(page.getByRole("heading", { name: "Monthly report" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Monthly report", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByRole("heading", { name: "Account changes" })).toBeVisible();
   await expect(page.getByText(/12 of 12 months with activity/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Estimated portfolio return/ })).toContainText("%");
@@ -110,6 +120,22 @@ test("overview, chart controls, sample chat citations and portfolio", async ({ p
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("$123,749.50")).toBeVisible();
   expect(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await page.getByLabel("Open navigation").click();
+  await nav.getByRole("button", { name: "Reports", exact: true }).click();
+  await nav.getByRole("link", { name: "Spending", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Spending" })).toBeVisible();
+  await page.getByLabel("Open navigation").click();
+  await nav.getByRole("link", { name: "Transactions", exact: true }).click();
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await filters.click();
+  await page.getByRole("button", { name: "This month", exact: true }).click();
+  await expect(filters).toHaveAccessibleName("Filters (1)");
+  await filters.click();
+  await expect(page.getByRole("button", { name: "Clear filters" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(filters).toHaveAccessibleName("Filters");
   expect(errors).toEqual([]);
 });
 
@@ -511,6 +537,7 @@ test("category drill-down, manual activity, position price edits and target chan
   await page.goto("/sign-in");
   await page.getByLabel("Local password").fill(password);
   await page.getByRole("button", { name: "Unlock workspace" }).click();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
   await page.getByRole("link", { name: "Spending", exact: true }).click();
   await page.getByRole("link", { name: /Food And Drink/i }).click();
   await expect(page.getByText("Net spending · Food And Drink", { exact: true })).toBeVisible();
@@ -613,6 +640,7 @@ test("category drill-down, manual activity, position price edits and target chan
   page.once("dialog", (dialog) => dialog.accept());
   await row.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("No matching investment activity.")).toBeVisible();
+  await page.getByRole("button", { name: "Planning", exact: true }).click();
   await page.getByRole("link", { name: "Goals", exact: true }).click();
   await page.getByRole("button", { name: /Add goal/ }).click();
   const form = page.getByRole("dialog");
@@ -1016,6 +1044,60 @@ test("closed positions still warn about recent taxable sales and Roth repurchase
   await expect(page.getByText("Modeled contribution $400.00")).toBeVisible();
 });
 
+// Exercise an unlinked card on the existing private session. Starting a new
+// browser login for every fixture would trigger Fin's sign-in rate limit.
+async function checkPersonalCardUpload(page: import("@playwright/test").Page, request: APIRequestContext) {
+  const api = await signed(request);
+  const { id } = await api("POST", "/imports/accounts", {
+    kind: "credit card",
+    name: "Personal card",
+    institution: "Capital One",
+    balance: "123",
+  });
+  const year = Number(today.slice(0, 4)) - 1;
+  const pdf = cardPdf(year);
+  const other = cardPdf(year, { second: true });
+  await page.goto("/import?account=" + id);
+  const file = page.getByLabel("Choose Capital One PDFs and an optional CSV");
+  const preview = page.getByRole("button", { name: "Preview import" });
+  const sent: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/imports/" + id)) sent.push(req.postData()!);
+  });
+  await file.setInputFiles([pdf, cardCsv(year, { suffix: "9999" })]);
+  await expect(page.getByRole("alert")).toContainText("card endings");
+  await expect(preview).toBeDisabled();
+  await file.setInputFiles([pdf, cardCsv(year, { extra: true })]);
+  await expect(page.getByRole("alert")).toContainText("CSV and PDF disagree");
+  await file.setInputFiles([other, cardCsv(year), pdf]);
+  await expect(page.getByText(/3 in both sources counted once/)).toBeVisible();
+  expect(sent).toHaveLength(0);
+  await expect(page.getByLabel(/Include missing balances/)).toBeChecked();
+  await preview.click();
+  await expect(page.getByText(/10 of 10 rows/)).toBeVisible();
+  await expect(page.getByText(/2 new statement balances/)).toBeVisible();
+  const save = page.getByRole("button", { name: "Import transactions and balances" });
+  await expect(save).toBeDisabled();
+  await page.getByLabel(/checked the account, dates/).check();
+  await save.click();
+  await expect(page.getByText(/10 rows imported/)).toBeVisible();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]).not.toMatch(/%PDF|Private|999999999|1234|Person #/);
+  const card = (await api("GET", "/accounts")).find((a: { id: string }) => a.id === id);
+  expect(card.currentBalance).toBe("123");
+  await file.setInputFiles([pdf, other]);
+  await preview.click();
+  await expect(page.getByText(/0 of 10 rows to import/)).toBeVisible();
+  await expect(page.getByText(/0 new statement balances/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import rows", exact: true })).toBeDisabled();
+  await file.setInputFiles(cardCsv(year));
+  await preview.click();
+  await expect(page.getByText(/0 of 3 rows to import/)).toBeVisible();
+  expect(JSON.parse(sent.at(-1)!).cardStatements).toEqual([]);
+  const sample = await signed(request, "sample");
+  await sample("POST", "/imports/" + id, JSON.parse(sent[0]), 404);
+}
+
 test("a transfer across months stays reviewable, a late-posted purchase remains searchable, and the CSV reconciles", async ({
   request,
   page,
@@ -1203,6 +1285,7 @@ test("a transfer across months stays reviewable, a late-posted purchase remains 
   await page.getByRole("button", { name: /Jun 2025/ }).click();
   await expect(page.getByTestId("period-gain")).toHaveText("$16,500.00");
 
+  await checkPersonalCardUpload(page, request);
   await page.goto("/ask");
   const ask = async (text: string) => {
     await page.getByLabel("Question", { exact: true }).fill(text);

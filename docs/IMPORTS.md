@@ -2,6 +2,21 @@
 
 Create one account for each actual account. A statement and a linked account that represent the same balance will double-count it. The local workspace never asks for online banking passwords.
 
+## Capital One card statements on a Mac
+
+Fin can read original English, text-based US Capital One card PDFs with the Account Summary, Transactions and Fees tables. Use one card ending per batch. Keep the files on your own device. A friend can use their own copy of Fin and their own workspace without Plaid.
+
+1. For a card already linked in the private trial, open **Accounts → Add history → Transactions** on that card. Keep the connection in place.
+2. For a card without a connection, open **Import data** in the local personal workspace. Choose the existing card. If you have never added it, choose **Add account**, set the type to **Credit card**, enter **Capital One** as the institution and enter the current balance owed. Choose **Transactions**.
+3. Use **Choose Capital One PDFs and an optional CSV**. Select the monthly PDFs together in one file picker. You can include one original transaction CSV for the same card. Filenames and order do not matter. The CSV header should have Transaction Date, Posted Date, Card No., Description, Category, Debit and Credit. You can also import the PDFs alone.
+4. Check the last four digits, period, gaps and counts. The preview distinguishes rows found in both sources, PDF-only activity, and CSV activity outside those cycles. A repeated charge with the same dates and amount counts once per occurrence. If the export disagrees with a PDF, check the card and download dates and preview the original PDFs on their own.
+5. Leave **Include missing balances on the statement closing dates** on to fill missing observations through yesterday. These are balances on the dates printed by the issuer, which can fall in the middle of the month. The statement balance can differ from today's balance. Existing observations and the current balance stay unchanged.
+6. Choose **Preview import**. Review the rows, skipped dates, closing balances and destination. Check the confirmation box, then choose **Import transactions and balances** or the applicable import button. Repeating the batch adds only missing entries.
+
+For the combined upload Fin verifies every statement's debits, credits, fees, opening and closing balances, and the link between adjacent billing cycles. It uses posting dates for the ledger and keeps the purchase dates. Card charges increase debt and payments or refunds reduce it. Dates in the existing Plaid window stay protected. A standalone CSV cannot establish coverage for days without activity. Check dates held for review before relying on totals.
+
+Use 1–26 original unlocked PDFs (US Letter, up to 5 MB and 40 pages each, up to 60 MB together). The optional CSV must be UTF-8 and at most 1.5 MB. The extracted batch can contain up to 5,000 rows and 1.5 MB. Split larger batches by complete billing cycles. Mixed card endings, scanned statements, unsupported layouts and statements with undated interest require a separate transaction export. Preview sends normalized rows and period totals to the local app. The PDFs stay in the browser. Downloads remain outside Fin's storage.
+
 ## Statements with multiple accounts
 
 Choose the destination in **Import into**, then upload the file or paste the CSV. For a combined export, choose **Account in statement** and check the account name, masked suffix, row count and destination before confirming. Repeat for each destination. Never mix retirement and taxable holdings in one account. A positions import replaces all holdings for that destination, so include every lot and cash position.

@@ -1,22 +1,17 @@
+import { StatementError, column, linesOf, type Line, type StatementText } from "./statement-pdf.ts";
+
 // Text positions on the US Letter, English Wells Fargo deposit statement.
 // Never guess a column from the sign or the order in the PDF text stream.
-export type StatementText = {
-  x: number;
-  right: number;
-  y: number;
-  text: string;
-};
-type Line = { y: number; cells: StatementText[] };
 type Entry = { date: string; name: string; cents: number };
 type Period = {
   account: string;
+  subtype?: "checking" | "savings";
   start: string;
   end: string;
   opening: number;
   closing: number;
   entries: Entry[];
 };
-export class StatementError extends Error {}
 
 function reject(message = "Unrecognized Wells Fargo statement layout. Try a bank CSV or QFX export."): never {
   throw new StatementError(message);
@@ -53,23 +48,6 @@ function cents(value: string) {
   if (!Number.isSafeInteger(n) || n >= 1e15) reject();
   return match[1] ? -n : n;
 }
-function linesOf(items: StatementText[]) {
-  const lines: Line[] = [];
-  for (const cell of items.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const prev = lines.at(-1);
-    if (prev && Math.abs(prev.y - cell.y) <= 2) prev.cells.push(cell);
-    else lines.push({ y: cell.y, cells: [cell] });
-  }
-  for (const line of lines) line.cells.sort((a, b) => a.x - b.x);
-  return lines;
-}
-function column(line: Line, left: number, right: number) {
-  return line.cells
-    .filter((c) => c.x >= left && c.x < right)
-    .map((c) => c.text)
-    .join(" ")
-    .trim();
-}
 function amountAt(line: Line, right: number) {
   const values = line.cells.filter((c) => Math.abs(c.right - right) <= 5);
   if (values.length > 1) reject();
@@ -103,53 +81,79 @@ function summary(lines: Line[], index: number, stamp: string) {
   };
 }
 
+// The table without a check-number column starts the description much
+// farther left. Its withdrawals heading wraps in the middle of a word.
+const checking = { description: 146, additions: 434, subtractions: 503, balance: 566 };
+const savings = { description: 96, additions: 428, subtractions: 498, balance: 563 };
+function tableColumns(line: Line, above?: Line) {
+  const aligned = (label: RegExp, right: number) =>
+    line.cells.some((c) => label.test(c.text) && Math.abs(c.right - right) <= 4);
+  if (/^Description$/i.test(column(line, 146, 380))) {
+    if (!aligned(/^Additions$/i, checking.additions) || !aligned(/^Subtractions$/i, checking.subtractions))
+      reject();
+    return checking;
+  }
+  if (
+    !above ||
+    line.y - above.y < 6 ||
+    line.y - above.y > 15 ||
+    !/^Description$/i.test(column(line, 96, 146)) ||
+    !aligned(/^Additions$/i, savings.additions) ||
+    !aligned(/^(?:ctions|Subtractions)$/i, savings.subtractions) ||
+    !aligned(/^balance$/i, savings.balance) ||
+    !/^Withdrawals\/Subtractions$/i.test(column(above, 430, 510) + column(line, 430, 510))
+  )
+    reject();
+  return savings;
+}
+
 function readRows(lines: Line[], period: ReturnType<typeof summary>) {
   const entries: Entry[] = [];
+  let columns: typeof checking | undefined;
   let deposits = 0,
     withdrawals = 0,
     running = period.opening,
-    table = false,
     done = false;
-  for (const line of lines) {
-    const first = column(line, 30, 110);
+  for (const [index, line] of lines.entries()) {
+    const first = column(line, 30, 96);
     if (/^Transaction history/i.test(first)) {
+      // A statement can put just a continuation heading and footnotes
+      // on the page after the totals. A second table is still invalid.
+      if (done && !/^Transaction history \(continued\)$/i.test(first)) reject();
+      columns = undefined;
+      continue;
+    }
+    if (/^Date$/i.test(first) && line.cells.some((c) => /^Description$/i.test(c.text))) {
       if (done) reject();
-      table = false;
+      columns = tableColumns(line, lines[index - 1]);
       continue;
     }
-    if (/^Date$/i.test(first) && /^Description$/i.test(column(line, 146, 380))) {
-      if (
-        done ||
-        !line.cells.some((c) => /^Additions$/i.test(c.text) && Math.abs(c.right - 434) <= 5) ||
-        !line.cells.some((c) => /^Subtractions$/i.test(c.text) && Math.abs(c.right - 503) <= 5)
-      )
-        reject();
-      table = true;
-      continue;
-    }
-    if (!table) continue;
+    if (!columns) continue;
     if (/^Totals$/i.test(first)) {
-      verify(amountAt(line, 434) === deposits && amountAt(line, 503) === withdrawals);
-      table = false;
+      verify(
+        amountAt(line, columns.additions) === deposits &&
+          amountAt(line, columns.subtractions) === withdrawals,
+      );
+      columns = undefined;
       done = true;
       continue;
     }
     if (!/^\d{1,2}\/\d{1,2}$/.test(first)) continue;
     const date = dateThrough(first, period.end);
     if (date < (entries.at(-1)?.date ?? period.start)) reject();
-    const credit = amountAt(line, 434),
-      debit = amountAt(line, 503);
+    const credit = amountAt(line, columns.additions),
+      debit = amountAt(line, columns.subtractions);
     if ((credit === undefined) === (debit === undefined)) reject();
     const movement = credit ?? debit!;
     if (movement <= 0) reject();
     deposits += credit ?? 0;
     withdrawals += debit ?? 0;
     running += (credit ?? 0) - (debit ?? 0);
-    const daily = amountAt(line, 566);
+    const daily = amountAt(line, columns.balance);
     if (daily !== undefined) verify(running === daily);
     // Keep only the first description line. Continuations often contain
     // payment references, names and account numbers.
-    const name = column(line, 146, 365)
+    const name = column(line, columns.description, 365)
       .replace(/\d{5,}/g, "••••")
       .replace(/\s+/g, " ");
     if (!name || name.length > 240) reject();
@@ -160,7 +164,7 @@ function readRows(lines: Line[], period: ReturnType<typeof summary>) {
     });
   }
   verify(
-    (done || (!table && !period.deposits && !period.withdrawals)) &&
+    (done || (!columns && !period.deposits && !period.withdrawals)) &&
       deposits === period.deposits &&
       withdrawals === period.withdrawals &&
       running === period.closing,
@@ -168,11 +172,10 @@ function readRows(lines: Line[], period: ReturnType<typeof summary>) {
   return entries;
 }
 
-export function parseWellsStatement(pages: StatementText[][], suffix: string): Period {
-  if (!/^\d{4}$/.test(suffix)) reject("A linked account with four visible ending digits is required.");
+function documentSections(pages: StatementText[][]) {
   if (!pages.some((page) => page.some((c) => /\bWells Fargo\b/i.test(c.text)))) reject();
   const dates = new Set<string>();
-  const sections: { start: number; account: string }[] = [];
+  const sections: { start: number; account: string; subtype: Period["subtype"] }[] = [];
   const lines: Line[] = [];
   for (const page of pages) {
     const pageLines = linesOf(page);
@@ -189,20 +192,44 @@ export function parseWellsStatement(pages: StatementText[][], suffix: string): P
         .join(" ");
       const account = /Account number:\s*(\d{4,20})\b/i.exec(accountLine)?.[1];
       if (!account) reject();
-      sections.push({ start: lines.length + i, account });
+      const heading = pageLines
+        .slice(Math.max(0, i - 4), i)
+        .filter((other) => line.y - other.y <= 38)
+        .map((other) => column(other, 25, 335))
+        .join(" ");
+      const subtype = /\b(?:checking|clear access)\b/i.test(heading)
+        ? "checking"
+        : /\b(?:savings|way2save)\b/i.test(heading)
+          ? "savings"
+          : undefined;
+      sections.push({ start: lines.length + i, account, subtype });
     }
     lines.push(...pageLines);
   }
   if (dates.size !== 1 || !sections.length) reject();
-  const matches = sections.filter((s) => s.account.endsWith(suffix));
+  return sections.map(({ account, subtype, start }, index) => {
+    const selected = lines.slice(start, sections[index + 1]?.start ?? lines.length);
+    return {
+      account,
+      parse(): Period {
+        const { deposits, withdrawals, ...period } = summary(selected, 0, [...dates][0]);
+        const entries = readRows(selected, { ...period, deposits, withdrawals });
+        return { account, subtype, ...period, entries };
+      },
+    };
+  });
+}
+
+export function parseWellsStatement(pages: StatementText[][], suffix: string): Period {
+  if (!/^\d{4}$/.test(suffix)) reject("A linked account with four visible ending digits is required.");
+  const matches = documentSections(pages).filter((s) => s.account.endsWith(suffix));
   if (matches.length !== 1)
     reject("Couldn’t match exactly one account ending in these digits. Check the account and PDF.");
-  const section = matches[0];
-  const until = sections[sections.indexOf(section) + 1]?.start ?? lines.length;
-  const selected = lines.slice(section.start, until);
-  const { deposits, withdrawals, ...period } = summary(selected, 0, [...dates][0]);
-  const entries = readRows(selected, { ...period, deposits, withdrawals });
-  return { account: section.account, ...period, entries };
+  return matches[0].parse();
+}
+
+export function parseAllWellsStatements(pages: StatementText[][]) {
+  return documentSections(pages).map((section) => section.parse());
 }
 
 export function combineWellsStatements(periods: Period[], balances: boolean) {

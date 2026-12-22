@@ -577,7 +577,7 @@ try {
   assert.equal(await db.transaction.count(), bankCount);
   pollExtra = false;
   loginRequired = true;
-  await page.getByRole("link", { name: /Check sync, refresh or disconnect/ }).click();
+  await page.getByRole("link", { name: /Connection settings/ }).click();
   await expect(button("Sync all")).toBeVisible();
   await expect(page.getByText(/^Last updated /)).toHaveCount(4);
   await button("Refresh").first().click();
@@ -618,8 +618,11 @@ try {
     returned = [...providerRows].reverse();
     const stored = [...byAccess.values()].find((i) => i.institution === institution && i.selected.length);
     const previousUpdates = updates;
-    if (remove) await button("Disconnect " + remove.name + " in Plaid").click();
-    else await manage.nth(index).click();
+    if (remove) {
+      const controls = button("Manage " + remove.name);
+      if ((await controls.getAttribute("aria-expanded")) === "false") await controls.click();
+      await button("Disconnect " + remove.name + " in Plaid").click();
+    } else await manage.nth(index).click();
     const dialog = page.getByRole("dialog");
     if (remove) await expect(dialog.getByText(/deselect only/)).toBeVisible();
     await expect(dialog.getByText(/permanently deletes the history/)).toBeVisible();
