@@ -1,10 +1,17 @@
 # Fin
 
-Fin brings bank and card activity, investments, debts and manually tracked assets into a monthly view on your Mac. It works with manual imports and an optional on-device model, without bank logins or API keys. OpenAI and bank sync are opt-in. A hosted pilot follows the local trial. [Release plan](PLAN.md) · [Credential guide](docs/CREDENTIALS.md)
+Fin brings bank and card activity, investments, debts and manually tracked assets into a monthly view on your Mac. Try it with fictional accounts. Bank sync and cloud AI are optional.
 
-See [the implementation and release plan](PLAN.md) for verified behavior, remaining work, acceptance criteria and credentials.
+## Try Fin on a Mac
 
-## Start on this computer
+1. Choose **Code → Download ZIP** on GitHub. Unzip it in a local folder you can write to.
+2. Install Node.js 22.12+ (22.x) or 24.x and PostgreSQL 16 tools. If you use Homebrew, run `brew install node@22 postgresql@16` in Terminal. Fin starts its own database.
+3. Double-click **Open Fin.command** in Finder. The first run downloads dependencies and builds the app. Keep Terminal open until the browser opens.
+4. Stay in **Sample data** and try the [five-minute walkthrough](docs/MAC-PREVIEW.md). No bank connection, keys or personal statements are needed. Double-click **Stop Fin.command** when finished.
+
+Keep the extracted folder private once you run Fin. To share a fresh copy, send the GitHub link. [Release plan](PLAN.md) · [Credential guide](docs/CREDENTIALS.md)
+
+## Start from Terminal
 
 Use Node 22.12+ or Node 24, pnpm 10.11 and a regular OS account. Fin starts its own loopback database. If you don’t have supported PostgreSQL tools on your PATH, run `pnpm local:postgres` once to build a private copy of [PostgreSQL 16.16](https://www.postgresql.org/ftp/source/v16.16/). On macOS this requires the Xcode command line tools. For an existing PostgreSQL 14 or 15 workspace see [private database tools and upgrades](docs/SECURITY.md#private-database-tools-and-upgrades).
 

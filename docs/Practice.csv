@@ -1,0 +1,7 @@
+Date,Description,Amount,Category,ID
+2026-11-02,Demo payroll,1200.00,Income,practice-1
+2026-11-04,Market,-35.00,Groceries,practice-2
+2026-11-04,Market,-35.00,Groceries,practice-3
+2026-11-05,Market refund,10.00,Groceries,practice-4
+2026-11-06,Transfer to savings,-200.00,Transfer,practice-5
+2026-11-09,Credit card payment,-150.00,Credit Card Payment,practice-6

@@ -33,6 +33,8 @@ playwright-report/
 test-results/
 .fin-recovery-*/
 *.finbackup
+output/pdf/private/
+Fin-Mac-Preview.zip
 
 # Optional per-checkout PostgreSQL binaries
 .fin-tools/
