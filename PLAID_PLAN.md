@@ -2,7 +2,14 @@
 
 ## Goal
 
-Check existing connections on unlock every 24 hours, add **Sync all** and show when each connection last updated. Keep the workspace local, skip webhooks and avoid paid refreshes. Plaid workflow `wf_fb9c6d5e8c1d1df1`.
+Check existing connections on a six-hour schedule while unlocked, with a catch-up check on unlock. Show when Fin last saved Plaid’s data and keep **Sync all** available for an immediate check. The initial unlock-only design and its verification are recorded below.
+
+## Six-hour sync update
+
+- The existing US Transactions and Investments connections use their cached reads and incremental cursors. The Products section showed both configured for US Production and Sandbox. Existing authorization covers the change. Plaid workflow `wf_9d38bfa7e65cb245` (SELECT-001, SELECT-009, TXN-002, INV-006).
+- The private API checks local due times every five minutes. Each connection uses a six-hour cooldown based on its last saved sync and its last automatic attempt. Both scheduled and unlock checks require the current trial session. Scheduled work borrows the current unlock, so idle expiry and explicit lock still stop provider reads (GUIDE-003, ITEM-003).
+- The app remains on loopback with no public webhook receiver. The owner requested periodic polling for the private trial. For a future hosted deployment, register and verify signed webhooks and test replay handling before enabling hosted automatic sync (TXN-003, WEBHOOK-005). Hosted setup and registration are outside this change.
+- The disposable browser test verified the six-hour unlock cutoff with an overdue bank and two recent investment connections, saved sync timestamps, and persisted failure cooldowns. Focused API tests verified the scheduler, idle expiry, both automatic triggers, and cursor handling. Live Sandbox tested a synthetic card’s initial six rows and empty incremental replay, as well as a separate investment connection’s holdings and activity. Both Sandbox Items were removed.
 
 ## Scope
 
@@ -49,8 +56,11 @@ Use Plaid MCP guidance when changing the integration. Repeat the acceptance chec
 ### Automatic and manual sync
 
 1. Run `pnpm test:trial` on the development Mac. The script starts its own empty encrypted volume, issues its own test codes and replaces the Plaid client with synthetic responses.
-2. Check that an overdue bank connection advances on unlock and two recent investment connections remain unchanged. A second unlock within the window should issue no provider requests.
+2. Check that a bank synced six hours ago advances on unlock and two recently synced investment connections keep their timestamps. A second unlock within the six-hour window should issue no provider requests.
 3. Verify **Sync all** advances the saved timestamps using the original connections and preserves account and transaction counts.
+4. Run `pnpm --filter @fin/api test --runInBand trial-sync-scheduler.spec.ts` to exercise the timer with an unlocked session and verify that idle expiry stops it. The test generates its own local credentials.
+
+To see the change in an existing Fin trial, open **Open Plaid Trial.command** and enter the temporary code from its Terminal in Fin. When the connection is due, its **Last Fin sync** time advances after the automatic sync. Open **Settings → Connected Accounts** to see the time and connection status.
 
 ## Decisions made
 

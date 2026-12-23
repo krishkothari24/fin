@@ -85,7 +85,7 @@ export function evaluateAlerts(day: string, prefs: AlertPreferences, data: Check
         title: bill.merchantName ?? bill.description,
         note: "Estimated recurring payment",
         date,
-        value: bill.lastAmount ?? bill.averageAmount,
+        value: bill.expectedAmount ?? bill.lastAmount ?? bill.averageAmount,
         href: "/recurring",
       });
     }

@@ -65,3 +65,12 @@ export const monthName = (month: string, short = false) =>
     month: short ? "short" : "long",
     year: short ? undefined : "numeric",
   });
+
+export const frequencyName = {
+  WEEKLY: "Weekly",
+  BIWEEKLY: "Every two weeks",
+  SEMI_MONTHLY: "Twice a month",
+  MONTHLY: "Monthly",
+  ANNUALLY: "Yearly",
+  UNKNOWN: "Frequency unknown",
+};

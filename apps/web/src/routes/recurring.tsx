@@ -1,104 +1,290 @@
 import { useState } from "react";
-import type { RecurringStreamDto } from "@fin/shared";
-import { useRecurring } from "@/lib/queries";
-import { directionalAmount, formatDate, formatMoney } from "@/lib/format";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router";
+import {
+  CalendarDays,
+  ChevronRight,
+  ReceiptText,
+  Repeat,
+  Wallet,
+} from "lucide-react";
+import type { PaymentsResponse, UpcomingPayment } from "@fin/shared";
+import { PaymentDetails } from "@/components/recurring/payment-details";
+import { api } from "@/lib/api";
+import {
+  formatDate,
+  formatMoney,
+  frequencyName,
+  initials,
+  monthName,
+} from "@/lib/format";
 
-function StreamRow({ stream }: { stream: RecurringStreamDto }) {
-  const { text, color } = directionalAmount(stream.monthlyEstimate ?? "0", stream.currency, stream.direction);
+function dueLabel(date: string | null, now: string) {
+  if (!date) return "Date unknown";
+  const days = Math.round((Date.parse(date) - Date.parse(now)) / 86400000);
+  if (days < 0) return "Date passed";
+  if (!days) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  if (days < 32) return `In ${days} days`;
+  return formatDate(date);
+}
+
+function PaymentRows({
+  items,
+  now,
+  onSelect,
+}: {
+  items: UpcomingPayment[];
+  now: string;
+  onSelect: (item: UpcomingPayment) => void;
+}) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-white/[0.03] px-5 py-3.5 last:border-b-0">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-[13.5px] font-medium text-text-primary">{stream.description}</span>
-          {!stream.isActive && (
-            <span className="shrink-0 rounded-[5px] bg-white/5 px-1.5 py-0.5 text-[10px] text-text-faint">
-              Inactive
+    <ul className="divide-y divide-border-subtle">
+      {items.map((item) => (
+        <li key={item.accountId + item.key}>
+          <button
+            type="button"
+            onClick={() => onSelect(item)}
+            className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover sm:gap-3.5 sm:px-5"
+          >
+            <span
+              aria-hidden="true"
+              className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-bg text-[11px] font-semibold text-text-secondary"
+            >
+              {initials(item.name)}
             </span>
-          )}
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-semibold">
+                {item.name}
+              </span>
+              <span className="block truncate text-[11.5px] text-text-muted">
+                {item.accountName}
+                {item.frequency !== "UNKNOWN" &&
+                  ` · ${frequencyName[item.frequency]}`}
+                {item.correction?.hidden
+                  ? " · Hidden"
+                  : !item.active
+                    ? " · Inactive"
+                    : ""}
+              </span>
+            </span>
+            <span className="text-right">
+              <span className="block text-[13px] font-semibold tabular-nums">
+                {item.amount === null
+                  ? "—"
+                  : formatMoney(item.amount, item.currency)}
+              </span>
+              <span className="block text-[11.5px] text-text-muted">
+                {item.nextDate ? (
+                  <time
+                    dateTime={item.nextDate}
+                    title={formatDate(item.nextDate)}
+                  >
+                    {dueLabel(item.nextDate, now)}
+                  </time>
+                ) : item.correction?.paidDate ? (
+                  "Marked paid"
+                ) : (
+                  "Date unknown"
+                )}
+              </span>
+            </span>
+            <ChevronRight size={15} className="text-text-faint" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PaymentGroup({
+  kind,
+  data,
+  onSelect,
+}: {
+  kind: "bill" | "subscription";
+  data: PaymentsResponse;
+  onSelect: (item: UpcomingPayment) => void;
+}) {
+  const bills = kind === "bill";
+  const label = bills ? "Bills" : "Subscriptions";
+  const Icon = bills ? ReceiptText : Repeat;
+  const payments = data.payments.filter(
+    (item) => item.active && item.kind === kind,
+  );
+  const upcoming = payments.filter(
+    (item) => item.nextDate && item.nextDate >= data.today,
+  );
+  const needsDate = payments.filter(
+    (item) => !item.nextDate || item.nextDate < data.today,
+  );
+  return (
+    <section className="panel overflow-hidden p-0" aria-label={label}>
+      <div className="px-4 pb-4 pt-5 sm:px-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+            <Icon size={17} className="text-accent" aria-hidden />
+            {label}
+          </h2>
+          <span className="text-[12px] text-text-muted">
+            Left in {monthName(data.today.slice(0, 7), true)}
+          </span>
         </div>
-        <div className="mt-0.5 text-[11.5px] text-text-faint">
-          {stream.frequency.replace(/_/g, " ").toLowerCase()}
-          {stream.predictedNextDate && ` · Next ${formatDate(stream.predictedNextDate)}`}
-        </div>
+        <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">
+          {formatMoney(data.remaining[kind], "USD")}
+        </p>
       </div>
-      <div className={`tabular-nums shrink-0 text-[13.5px] font-semibold ${color}`}>
-        {stream.monthlyEstimate ? text + "/mo" : "Unknown"}
-      </div>
-    </div>
+      <h3 className="border-y border-border-subtle px-4 py-2 text-[12px] font-medium text-text-muted sm:px-5">
+        Due next
+      </h3>
+      {upcoming.length ? (
+        <PaymentRows items={upcoming} now={data.today} onSelect={onSelect} />
+      ) : (
+        <p className="px-4 py-4 text-[13px] text-text-muted sm:px-5">
+          No upcoming dates.
+        </p>
+      )}
+      {needsDate.length > 0 && (
+        <>
+          <h3 className="border-y border-border-subtle px-4 py-2 text-[12px] font-medium text-text-muted sm:px-5">
+            Check date
+          </h3>
+          <PaymentRows items={needsDate} now={data.today} onSelect={onSelect} />
+        </>
+      )}
+    </section>
   );
 }
 
 export function RecurringRoute() {
-  const [activeOnly, setActiveOnly] = useState(true);
-  const { data, isLoading } = useRecurring(activeOnly);
-  const currency = data?.totals.currency ?? "USD";
+  const { hash } = useLocation();
+  const result = useQuery({
+    queryKey: ["recurring", "payments"],
+    queryFn: () => api.get<PaymentsResponse>("/recurring/payments"),
+  });
+  const [selected, setSelected] = useState<UpcomingPayment | null>(null);
+  const data = result.data;
+  const unclassified =
+    data?.payments.filter(
+      (item) => item.active && item.kind === "unclassified",
+    ) ?? [];
+  const inactive = data?.payments.filter((item) => !item.active) ?? [];
 
   return (
-    <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto max-w-6xl animate-[fadeIn_0.15s_ease]">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Recurring</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">
-            Active USD estimates from linked accounts and repeated statement entries.
+          <h1 className="text-[23px] font-bold tracking-tight">
+            Bills &amp; subscriptions
+          </h1>
+          <p className="mt-1 text-[13px] text-text-muted">
+            Open a payment to see past charges or correct its schedule.
           </p>
         </div>
-        <label className="flex shrink-0 items-center gap-2 text-[12.5px] font-medium text-text-secondary">
-          <input
-            type="checkbox"
-            checked={!activeOnly}
-            onChange={(e) => setActiveOnly(!e.target.checked)}
-            className="h-3.5 w-3.5 accent-accent"
-          />
-          Include inactive streams
-        </label>
-      </div>
-
-      {isLoading || !data ? (
-        <div className="h-[300px] animate-pulse rounded-[14px] bg-surface" />
-      ) : (
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Monthly inflow · USD
-              </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-success">
-                {formatMoney(data.totals.monthlyInflow, currency)}
-              </div>
-            </div>
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Monthly outflow · USD
-              </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-danger">
-                {formatMoney(data.totals.monthlyOutflow, currency)}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-4">
-            <div className="rounded-[14px] border border-border-subtle bg-surface">
-              <div className="border-b border-white/[0.06] px-5 py-3.5 text-[12.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Inflows
-              </div>
-              {data.inflows.length === 0 ? (
-                <p className="px-5 py-8 text-center text-[12.5px] text-text-faint">No inflow streams.</p>
-              ) : (
-                data.inflows.map((s) => <StreamRow key={s.id} stream={s} />)
-              )}
-            </div>
-            <div className="rounded-[14px] border border-border-subtle bg-surface">
-              <div className="border-b border-white/[0.06] px-5 py-3.5 text-[12.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Outflows
-              </div>
-              {data.outflows.length === 0 ? (
-                <p className="px-5 py-8 text-center text-[12.5px] text-text-faint">No outflow streams.</p>
-              ) : (
-                data.outflows.map((s) => <StreamRow key={s.id} stream={s} />)
-              )}
-            </div>
-          </div>
+        <Link to="/cash-forecast" className="btn">
+          30-day cash forecast
+        </Link>
+      </header>
+      {result.isPending ? (
+        <p role="status" className="panel text-sm text-text-muted">
+          Loading recurring payments…
+        </p>
+      ) : !data ? (
+        <div role="alert" className="panel text-sm">
+          Couldn’t load recurring payments.{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => void result.refetch()}
+          >
+            Try again
+          </button>
         </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <PaymentGroup kind="bill" data={data} onSelect={setSelected} />
+            <PaymentGroup
+              kind="subscription"
+              data={data}
+              onSelect={setSelected}
+            />
+          </div>
+          <p className="flex gap-2 text-[12px] text-text-muted">
+            <CalendarDays size={15} className="mt-0.5 shrink-0" aria-hidden />
+            Totals use dated USD estimates through month-end. Credit card and
+            loan bills use reported minimums when available.
+          </p>
+          {unclassified.length > 0 && (
+            <section
+              className="panel overflow-hidden p-0"
+              aria-label="Needs classification"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-1 border-b border-border-subtle px-4 py-3 sm:px-5">
+                <h2 className="text-sm font-semibold">Needs classification</h2>
+                <p className="text-[12px] text-text-muted">
+                  {formatMoney(data.remaining.unclassified, "USD")} dated this
+                  month
+                </p>
+              </div>
+              <PaymentRows
+                items={unclassified}
+                now={data.today}
+                onSelect={setSelected}
+              />
+            </section>
+          )}
+          {!!inactive.length && (
+            <details className="panel overflow-hidden p-0">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium sm:px-5">
+                Hidden, inactive &amp; paid ({inactive.length})
+              </summary>
+              <div className="border-t border-border-subtle">
+                <PaymentRows
+                  items={inactive}
+                  now={data.today}
+                  onSelect={setSelected}
+                />
+              </div>
+            </details>
+          )}
+          {!!data.inflows.length && (
+            <details
+              id="recurring-income"
+              open={hash === "#recurring-income" || undefined}
+              className="panel overflow-hidden p-0"
+            >
+              <summary className="cursor-pointer px-4 py-3 text-sm font-medium sm:px-5">
+                Recurring income ({data.inflows.length})
+              </summary>
+              <ul className="divide-y divide-border-subtle border-t border-border-subtle">
+                {data.inflows.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] sm:px-5"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Wallet
+                        size={15}
+                        className="shrink-0 text-text-muted"
+                        aria-hidden
+                      />
+                      <span className="truncate">{item.description}</span>
+                    </span>
+                    <span className="shrink-0 text-text-muted">
+                      {item.predictedNextDate
+                        ? formatDate(item.predictedNextDate)
+                        : "Date unknown"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      {selected && (
+        <PaymentDetails payment={selected} onClose={() => setSelected(null)} />
       )}
     </div>
   );

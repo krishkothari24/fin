@@ -3,6 +3,8 @@ import { PlaidModule } from "../plaid/plaid.module";
 import { RecurringController } from "./recurring.controller";
 import { RecurringService } from "./recurring.service";
 import { RecurringSyncService } from "./recurring-sync.service";
+import { PaymentsService } from "./payments.service";
+import { CashForecastService } from "./cash-forecast.service";
 
 /**
  * Plaid Recurring Transactions: the read API (subscriptions / bills / paychecks)
@@ -13,7 +15,7 @@ import { RecurringSyncService } from "./recurring-sync.service";
 @Module({
   imports: [PlaidModule],
   controllers: [RecurringController],
-  providers: [RecurringService, RecurringSyncService],
+  providers: [RecurringService, RecurringSyncService, PaymentsService, CashForecastService],
   exports: [RecurringService, RecurringSyncService],
 })
 export class RecurringModule {}

@@ -579,7 +579,7 @@ try {
   loginRequired = true;
   await page.getByRole("link", { name: /Connection settings/ }).click();
   await expect(button("Sync all")).toBeVisible();
-  await expect(page.getByText(/^Last updated /)).toHaveCount(4);
+  await expect(page.getByText(/^Last Fin sync /)).toHaveCount(4);
   await button("Refresh").first().click();
   await expect(button("Reconnect").first()).toBeVisible({ timeout: 12000 });
   loginRequired = false;
@@ -710,7 +710,7 @@ try {
     assert.equal(response.status(), 202);
     assert.deepEqual(await response.json(), { queued, recent, busy: 0, needsAttention: 0, failed: 0 });
   };
-  const stale = new Date(Date.now() - 24 * 3600_000);
+  const stale = new Date(Date.now() - 6 * 3600_000);
   await db.plaidItem.update({
     where: { id: credit.id },
     data: { lastSyncedAt: stale },
@@ -854,10 +854,10 @@ try {
   await checkSync(await fresh, "unlock", 0, 3);
   assert.equal(accountReads, readsBeforeFresh);
   await expect(manage).toHaveCount(3);
-  await expect(page.getByText(/^Last updated /)).toHaveCount(3);
+  await expect(page.getByText(/^Last Fin sync /)).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(button("Sync all")).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText(/^Last updated /)).toHaveCount(3);
+  await expect(page.getByText(/^Last Fin sync /)).toHaveCount(3);
   await page.setViewportSize({ width: 1280, height: 850 });
   const lastCreditTime = await creditTime();
   const manual = page.waitForResponse(syncURL);

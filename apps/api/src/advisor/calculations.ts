@@ -43,7 +43,7 @@ export function liquidity(
   const loans = debts.filter(
     (d) => d.kind !== "credit" && d.currency === "USD" && (due(d.nextPaymentDueDate) || d.isOverdue),
   );
-  const bills = sum(dated.map((b) => b.lastAmount ?? b.averageAmount ?? 0)).plus(
+  const bills = sum(dated.map((b) => b.expectedAmount ?? b.lastAmount ?? b.averageAmount ?? 0)).plus(
     sum(loans.map((d) => d.minimumPaymentAmount ?? 0)),
   );
   const usdGoals = goals.filter((g) => g.currency === "USD");
@@ -67,7 +67,7 @@ export function liquidity(
     incomplete.push("incomplete income or expense history");
   if (
     loans.some((l) => l.minimumPaymentAmount === null) ||
-    dated.some((b) => !b.lastAmount && !b.averageAmount)
+    dated.some((b) => !b.expectedAmount && !b.lastAmount && !b.averageAmount)
   )
     incomplete.push("payments with unknown amounts");
   if (usdGoals.some((g) => g.currentAmount === null)) incomplete.push("unknown goal balances");

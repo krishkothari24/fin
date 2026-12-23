@@ -403,6 +403,14 @@ export function interpret(
       : (nextPeriod(cleanTime, day) ?? range(cleanTime, day));
   if (period.start && /\bsince\b/.test(q)) period.end = day;
   if (invalidPeriod(period)) return { tool: "help", clarify: "date" };
+  if (scope === "finance" && (
+    /\b(?:monthly close|month.end close|close (?:my books|last month|this month)|reconcile (?:my books|last month|this month)|(?:missing|unverified) statement (?:days|coverage)|unmatched transfers?|(?:possible|potential) duplicates?)\b/.test(q) ||
+    (follow && previous?.tool === "monthlyClose" && !!period.start)
+  )) {
+    const month = period.start ? monthOf(period.start) : monthOf(day, -1);
+    if (month > monthOf(day)) return { tool: "help", clarify: "date" };
+    return { tool: "monthlyClose", start: month + "-01", end: month === monthOf(day) ? day : lastDay(month) };
+  }
   const clock = q.match(/\b(\d{1,2})(?::(\d\d)\s*(am|pm)?|\s*(am|pm))\b/);
   const suffix = clock?.[3] ?? clock?.[4];
   const time = clock
@@ -778,7 +786,7 @@ export class Planner {
       day = today();
     if (previous && !allowed(previous.tool, scope)) previous = undefined;
     const baseline = interpret(question, scope, previous, day);
-    if (blocked(question, scope) || baseline.explain || (baseline.tool === "help" && baseline.clarify)) {
+    if (blocked(question, scope) || baseline.explain || baseline.tool === "monthlyClose" || (baseline.tool === "help" && baseline.clarify)) {
       return { plan: baseline, engine: "Built-in", also: [] };
     }
     if (cloud?.model) {

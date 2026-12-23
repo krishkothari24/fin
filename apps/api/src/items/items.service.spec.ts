@@ -66,10 +66,10 @@ function fixture(types: string[], settings: ConfigService = config) {
   return { service, prisma, queue, plaid, crypto };
 }
 
-describe("private trial sync on unlock and on demand", () => {
+describe("private trial sync", () => {
   const now = Date.parse("2026-03-09T00:00:00Z");
-  const day = 86_400_000;
-  const item = (id: string, age: number | null = day) => ({
+  const sixHours = 6 * 60 * 60 * 1000;
+  const item = (id: string, age: number | null = sixHours) => ({
     id,
     source: "plaid",
     status: "good",
@@ -96,9 +96,9 @@ describe("private trial sync on unlock and on demand", () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  it("uses a rolling 24-hour cutoff per connection, including the exact boundary and a first sync", async () => {
+  it.each(["unlock", "scheduled"] as const)("uses a rolling six-hour cutoff for %s syncs", async (trigger) => {
     const { service, prisma, plaid, queue } = batch([
-      item("fresh", day - 1),
+      item("fresh", sixHours - 1),
       item("due"),
       item("never", null),
       item("future", -1),
@@ -110,7 +110,7 @@ describe("private trial sync on unlock and on demand", () => {
         syncProgress: { transactions: { state, checkedAt: new Date().toISOString() } },
       })),
     ]);
-    await expect(service.syncAll(lease, "unlock")).resolves.toEqual({
+    await expect(service.syncAll(lease, trigger)).resolves.toEqual({
       queued: 2,
       recent: 2,
       busy: 2,
@@ -137,12 +137,12 @@ describe("private trial sync on unlock and on demand", () => {
     const result = await service.syncAll(lease, "unlock");
     expect(result).toEqual({ queued: 1, recent: 0, busy: 0, needsAttention: 0, failed: 1 });
     expect(prisma.plaidItem.updateMany).toHaveBeenCalledWith({
-      where: { id: "down", userId: "u", status: "good", lastSyncedAt: new Date(now - day) },
+      where: { id: "down", userId: "u", status: "good", lastSyncedAt: new Date(now - sixHours) },
       data: { status: "error" },
     });
     expect(queue.enqueueSync).toHaveBeenCalledWith("ok", lease.unlockId);
     prisma.$executeRaw.mockResolvedValue(0);
-    await expect(service.syncAll(lease, "unlock")).resolves.toMatchObject({ recent: 2, queued: 0 });
+    await expect(service.syncAll(lease, "scheduled")).resolves.toMatchObject({ recent: 2, queued: 0 });
     expect(plaid.getAccounts).toHaveBeenCalledTimes(2);
     prisma.plaidItem.findMany.mockResolvedValue([item("down"), item("ok", 1)]);
     await expect(service.syncAll(lease, "manual")).resolves.toMatchObject({ queued: 2 });

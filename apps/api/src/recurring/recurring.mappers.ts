@@ -27,6 +27,7 @@ export function monthlyEstimate(frequency: string, averageAmount: string | null)
 export interface RecurringStreamRecord {
   accountId: string;
   plaidStreamId: string;
+  transactionIds: string[];
   direction: RecurringDirection;
   description: string;
   merchantName: string | null;
@@ -55,6 +56,7 @@ export function mapTransactionStream(
   return {
     accountId,
     plaidStreamId: s.stream_id,
+    transactionIds: s.transaction_ids ?? [],
     direction,
     description: s.description,
     merchantName: s.merchant_name ?? null,

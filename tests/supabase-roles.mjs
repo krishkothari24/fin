@@ -66,7 +66,7 @@ assert.equal(
       OR has_any_column_privilege('authenticated',oid,'INSERT,UPDATE,REFERENCES')
       OR has_table_privilege('authenticated',oid,'DELETE,TRUNCATE,TRIGGER')
       OR (has_any_column_privilege('authenticated', oid, 'SELECT') AND NOT relrowsecurity)
-      OR (relname IN ('webhook_events','_prisma_migrations','merchant_rules','securities')
+      OR (relname IN ('webhook_events','_prisma_migrations','merchant_rules','recurring_corrections','securities')
           AND has_any_column_privilege('authenticated', oid, 'SELECT'))
     );
 `),

@@ -29,6 +29,7 @@ import { BudgetsModule } from "../budgets/budgets.module";
 import { GoalsModule } from "../goals/goals.module";
 import { LiabilitiesModule } from "../liabilities/liabilities.module";
 import { RecurringModule } from "../recurring/recurring.module";
+import { TransactionsModule } from "../transactions/transactions.module";
 import { Planner, planSchema } from "./planner";
 import { Advisor } from "./advisor.service";
 import { recentChat } from "./local-answer";
@@ -128,6 +129,7 @@ class DeviceAiController {
     GoalsModule,
     LiabilitiesModule,
     RecurringModule,
+    TransactionsModule,
   ],
   controllers: [AdvisorController, DeviceAiController],
   providers: [HostedAi, Advisor, Frontier, Planner, TrialModel, AdvisorMemory, ReviewService, Scenarios],

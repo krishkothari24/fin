@@ -18,9 +18,11 @@ const SettingsRoute = lazy(() => import("@/routes/settings").then((m) => ({ defa
 const ReportRoute = lazy(() =>
   import("@/routes/monthly-report").then((m) => ({ default: m.MonthlyReportRoute })),
 );
+const MonthlyCloseRoute = lazy(() => import("@/routes/monthly-close").then((m) => ({ default: m.MonthlyCloseRoute })));
 const NetWorthRoute = lazy(() => import("@/routes/net-worth").then((m) => ({ default: m.NetWorthRoute })));
 const SpendingRoute = lazy(() => import("@/routes/spending").then((m) => ({ default: m.SpendingRoute })));
 const CashFlowRoute = lazy(() => import("@/routes/cash-flow").then((m) => ({ default: m.CashFlowRoute })));
+const CashForecastRoute = lazy(() => import("@/routes/cash-forecast").then((m) => ({ default: m.CashForecastRoute })));
 const LiabilitiesRoute = lazy(() =>
   import("@/routes/liabilities").then((m) => ({ default: m.LiabilitiesRoute })),
 );
@@ -54,9 +56,11 @@ function App() {
             <Route path="/transactions" element={<TransactionsRoute />} />
             <Route path="/investments" element={<InvestmentsRoute />} />
             <Route path="/report" element={<ReportRoute />} />
+            <Route path="/monthly-close" element={<MonthlyCloseRoute />} />
             <Route path="/net-worth" element={<NetWorthRoute />} />
             <Route path="/spending" element={<SpendingRoute />} />
             <Route path="/cash-flow" element={<CashFlowRoute />} />
+            <Route path="/cash-forecast" element={<CashForecastRoute />} />
             <Route path="/liabilities" element={<LiabilitiesRoute />} />
             <Route path="/recurring" element={<RecurringRoute />} />
             <Route path="/manual-assets" element={<ManualAssetsRoute />} />

@@ -320,8 +320,8 @@ function ConnectedAccountsTab() {
       {session?.user.localTrial && items.some((i) => i.source === "plaid" && i.accounts) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-md text-xs leading-5 text-text-muted">
-            Fin checks for updates on unlock, at most once every 24 hours per connection. Sync all checks
-            Plaid’s available data now. Your bank may update later.
+            Fin checks Plaid on unlock and about every six hours while unlocked. Purchases appear after Plaid
+            receives them from your bank.
           </p>
           <SyncAll items={items} disabled={refreshMutation.isPending} />
         </div>

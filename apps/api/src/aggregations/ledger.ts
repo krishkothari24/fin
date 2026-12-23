@@ -35,7 +35,14 @@ export function ledger(
              coalesce(s.category_override,d.category_override,r.category,
                CASE WHEN t.pfc_detailed IN ('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT','LOAN_PAYMENTS_CREDIT_CARD_PAYMENTS')
                     THEN 'TRANSFER_OUT' ELSE t.pfc_primary END,'UNCATEGORIZED') category,
-             t.currency
+             t.currency,
+             EXISTS (
+                 SELECT 1 FROM transactions kept
+                 WHERE kept.id=d.duplicate_of_id AND kept.id<>t.id AND kept.account_id=t.account_id
+                   AND NOT kept.pending AND NOT t.pending AND kept.date=t.date AND kept.amount=t.amount
+                   AND kept.currency=t.currency
+                   AND lower(trim(coalesce(kept.merchant_name,kept.name)))=lower(trim(coalesce(t.merchant_name,t.name)))
+               ) duplicate
       FROM transactions t
       JOIN accounts a ON a.id=t.account_id
       JOIN plaid_items i ON i.id=a.item_id
@@ -56,6 +63,7 @@ export function ledger(
     ), ledger AS (
       SELECT *, CASE
         WHEN currency IS DISTINCT FROM 'USD' THEN 'currency'
+        WHEN duplicate THEN 'duplicate'
         WHEN category IN ('TRANSFER_IN','TRANSFER_OUT','CREDIT_CARD_PAYMENT') THEN 'transfer'
         WHEN category='INCOME' OR (category IN ('UNCATEGORIZED','OTHER') AND amount<0 AND account_type='depository') THEN 'income'
         ELSE 'expense' END kind

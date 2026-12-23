@@ -66,6 +66,9 @@ export class PrismaService implements OnModuleDestroy {
   get recurringStream() {
     return this.db.recurringStream;
   }
+  get recurringCorrection() {
+    return this.db.recurringCorrection;
+  }
   get manualAsset() {
     return this.db.manualAsset;
   }
@@ -97,12 +100,12 @@ export class PrismaService implements OnModuleDestroy {
   async isRuntimeIsolated(): Promise<boolean> {
     const [row] = await this.client.$queryRaw<Array<{ safe: boolean }>>`
       SELECT current_user='app_runtime' AND NOT r.rolsuper AND NOT r.rolbypassrls
-        AND (SELECT count(*)=16 FROM pg_class c
+        AND (SELECT count(*)=17 FROM pg_class c
           WHERE c.relnamespace='public'::regnamespace AND c.relrowsecurity AND c.relforcerowsecurity
             AND row_security_active(c.oid)
             AND c.relname IN ('profiles','plaid_items','accounts','transactions','transaction_details',
               'transaction_splits','balance_snapshots','dashboard_configs','holdings','investment_transactions',
-              'liabilities','recurring_streams','manual_assets','budgets','goals','merchant_rules'))
+              'liabilities','recurring_streams','recurring_corrections','manual_assets','budgets','goals','merchant_rules'))
         AND row_security_active('public.securities'::regclass)
         AND EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='securities' AND policyname='own_security')
         AND NOT EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='securities' AND policyname='app_runtime_all')

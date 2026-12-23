@@ -162,7 +162,10 @@ export function recover(path, key, target, verifyOnly = false, upgrade = undefin
       );
       const valid = sql(
         `SELECT EXISTS (SELECT FROM _prisma_migrations WHERE finished_at IS NOT NULL)
-        AND (SELECT count(*)=CASE WHEN to_regclass('public.merchant_rules') IS NULL THEN 15 ELSE 16 END
+        AND (SELECT count(*)=CASE
+               WHEN EXISTS (SELECT FROM _prisma_migrations
+                 WHERE migration_name='20261222000000_recurring_corrections' AND finished_at IS NOT NULL) THEN 17
+               WHEN to_regclass('public.merchant_rules') IS NULL THEN 15 ELSE 16 END
              FROM pg_class WHERE relnamespace='public'::regnamespace AND relforcerowsecurity)
         AND NOT EXISTS(SELECT FROM plaid_items WHERE source='plaid' AND (
           user_id NOT IN ('5fd7f996-89dc-4b19-a62e-3d06bc725bd0','23407eaa-0820-48c0-9d00-b1e7ce5d3de9')

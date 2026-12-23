@@ -1,4 +1,5 @@
 import { useRecurring } from "@/lib/queries";
+import { Link } from "react-router";
 import { directionalAmount, formatDate, formatMoney } from "@/lib/format";
 import { EmptyRow, WidgetCard, WidgetEyebrow, WidgetSkeletonRows } from "./widget-card";
 
@@ -12,7 +13,10 @@ export function RecurringWidget() {
 
   return (
     <WidgetCard>
-      <WidgetEyebrow>Recurring</WidgetEyebrow>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <WidgetEyebrow>Recurring</WidgetEyebrow>
+        <Link className="text-link" to="/recurring">Bills &amp; subscriptions</Link>
+      </div>
       {isLoading ? (
         <div className="mt-3">
           <WidgetSkeletonRows count={4} />

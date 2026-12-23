@@ -6,13 +6,25 @@ import { UpdateTransactionDetailDto } from "./dto/update-transaction-detail.dto"
 import { SetTransactionSplitsDto } from "./dto/set-transaction-splits.dto";
 import { TransactionsService } from "./transactions.service";
 import { ConfirmTransfer, ReconciliationService, ReviewQuery, StatementQuery } from "./reconciliation";
+import { CloseDecision, MonthlyCloseService } from "./monthly-close";
 
 @Controller("transactions")
 export class TransactionsController {
   constructor(
     private readonly transactions: TransactionsService,
     private readonly reconciliation: ReconciliationService,
+    private readonly close: MonthlyCloseService,
   ) {}
+
+  @Get("monthly-close")
+  monthlyClose(@CurrentUser() user: AuthUser, @Query() query: StatementQuery) {
+    return this.close.list(user.id, query.month);
+  }
+
+  @Put("monthly-close")
+  approveCloseDecision(@CurrentUser() user: AuthUser, @Body() body: CloseDecision) {
+    return this.close.decide(user.id, body);
+  }
 
   @Get("statement")
   statement(@CurrentUser() user: AuthUser, @Query() query: StatementQuery) {

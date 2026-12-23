@@ -121,9 +121,10 @@ export class AggregationsService {
       this.spendingByCategory(userId, start, end),
       this.spendingByCategory(userId, prevStart, prevEnd),
       this.topMerchants(userId, start, end),
-      this.prisma.$queryRaw<Array<{ transfers: number; currency: number }>>`
+      this.prisma.$queryRaw<Array<{ transfers: number; duplicates: number; currency: number }>>`
         ${ledger(userId, start, end)}
         SELECT (count(distinct id) FILTER (WHERE kind='transfer'))::int transfers,
+               (count(distinct id) FILTER (WHERE kind='duplicate'))::int duplicates,
                (count(distinct id) FILTER (WHERE kind='currency'))::int currency FROM ledger`,
     ]);
     const current = curr[0] ?? empty(month),
@@ -146,6 +147,7 @@ export class AggregationsService {
         ? new Prisma.Decimal(current.net).div(income).times(100).toDecimalPlaces(1).toNumber()
         : null,
       excludedTransfers: counts.transfers,
+      excludedDuplicates: counts.duplicates,
       excludedCurrency: counts.currency,
     };
   }

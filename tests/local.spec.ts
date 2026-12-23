@@ -193,16 +193,16 @@ test("first run creates private workspace, adds a card and imports transactions 
 
 // One API session per profile, separate from each browser. Reuse it until
 // revoked so expanding the suite does not require weakening login limits.
-const apiSessions = new Map<string, string>();
+const apiSessions = new Map<string, import("../apps/web/src/lib/local").LocalSession>();
 async function signed(request: APIRequestContext, workspace = "personal") {
   if (!apiSessions.has(workspace)) {
     const session = await request.post(root + "/local/session", {
       data: { workspace, password },
     });
     expect(session.status()).toBe(201);
-    apiSessions.set(workspace, (await session.json()).token);
+    apiSessions.set(workspace, await session.json());
   }
-  const headers = { Authorization: "Bearer " + apiSessions.get(workspace) };
+  const headers = { Authorization: "Bearer " + apiSessions.get(workspace)?.token };
   return async (method: string, path: string, data?: unknown, status?: number) => {
     const res = await request.fetch(root + path, { headers, method, data });
     if (res.status() === 401 || (path === "/local/lock" && res.ok())) apiSessions.delete(workspace);
@@ -1097,6 +1097,91 @@ async function checkPersonalCardUpload(page: import("@playwright/test").Page, re
   const sample = await signed(request, "sample");
   await sample("POST", "/imports/" + id, JSON.parse(sent[0]), 404);
 }
+
+test("bills and subscriptions show amounts due, link charges, and preserve corrections through detection refresh", async ({ page, request }) => {
+  const api = await signed(request);
+  const sample = await signed(request, "sample");
+  const card = (await api("GET", "/accounts")).find((a: { name: string }) => a.name === "Test Visa");
+  const dates = [15, 8, 1].map((days) => new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10));
+  const input = {
+    kind: "transactions",
+    csv: "Date,Description,Amount,Category,ID\n" +
+      dates.map((date, i) => `${date},Reading Membership,-12.50,Entertainment,reading-dues-${i}`).join("\n"),
+  };
+  const path = "/imports/" + card.id;
+  const preview = await api("POST", path, input);
+  await api("POST", path, { ...input, confirmation: preview.confirmation });
+  const recurring = async () => (await api("GET", "/recurring/payments")) as import("@fin/shared").PaymentsResponse;
+  const before = await recurring();
+  const payment = before.payments.find((item) => item.name === "Reading Membership")!;
+  const dollars = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+  expect(payment.kind).toBe("subscription");
+  const paymentPath = `/recurring/payments/${payment.accountId}/${payment.key}`;
+  await sample("GET", paymentPath + "/charges", undefined, 404);
+  await sample("PUT", paymentPath, { hidden: true }, 404);
+  await api("PUT", paymentPath, { nextDate: "2026-02-30" }, 400);
+
+  const samplePlan = (await sample("GET", "/recurring/payments")) as import("@fin/shared").PaymentsResponse;
+  expect(samplePlan.payments).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "Netflix", kind: "subscription" }),
+    expect.objectContaining({ source: "liability", kind: "bill", amount: "41.00" }),
+  ]));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Use this fixture's API session so the browser suite stays within the login rate limit.
+  await page.addInitScript((session) => {
+    sessionStorage.setItem("fin.local", JSON.stringify(session));
+  }, apiSessions.get("personal"));
+  await page.goto("/recurring");
+  const subscriptions = page.getByRole("region", { name: "Subscriptions", exact: true });
+  const bills = page.getByRole("region", { name: "Bills", exact: true });
+  await subscriptions.getByRole("button", { name: /Reading Membership/ }).click();
+  const detail = page.getByRole("dialog");
+  await expect(detail.getByRole("heading", { name: "Charge history" })).toBeVisible();
+  const charges = detail.getByRole("link", { name: /Reading Membership/ });
+  await expect(charges).toHaveCount(3);
+  await charges.first().click();
+  await expect(page.getByPlaceholder("Add a note…")).toBeVisible();
+  await page.goto("/recurring");
+  await subscriptions.getByRole("button", { name: /Reading Membership/ }).click();
+  await detail.getByRole("button", { name: "Correct detection" }).click();
+  await detail.getByLabel("Display name").fill("Reading dues");
+  await detail.getByRole("combobox", { name: "Type", exact: true }).selectOption("bill");
+  await detail.getByRole("combobox", { name: "Frequency", exact: true }).selectOption("MONTHLY");
+  await detail.getByLabel("Amount (USD)", { exact: true }).fill("19.50");
+  await detail.getByLabel("Next due date").fill(today);
+  await detail.getByRole("button", { name: "Save corrections" }).click();
+  await expect(bills.getByRole("button", { name: /Reading dues.*Due today/ })).toBeVisible();
+  await expect(bills.getByText(dollars(Number(before.remaining.bill) + 19.5), { exact: true }).first()).toBeVisible();
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+
+  const history = await api("GET", paymentPath + "/charges");
+  const txn = "/transactions/" + history.charges[0].id;
+  await api("PATCH", txn, { categoryOverride: "TRANSFER_OUT" });
+  expect((await recurring()).payments.some((item) => item.key === payment.key)).toBe(false);
+  await api("PATCH", txn, { categoryOverride: null });
+  expect((await recurring()).payments.find((item) => item.key === payment.key)).toMatchObject({
+    name: "Reading dues", amount: "19.50", kind: "bill", remainingDates: [today],
+  });
+
+  await page.reload();
+  await bills.getByRole("button", { name: /Reading dues/ }).click();
+  await detail.getByRole("button", { name: "Mark due date paid" }).click();
+  await expect(bills.getByText(dollars(Number(before.remaining.bill)), { exact: true }).first()).toBeVisible();
+  await bills.getByRole("button", { name: /Reading dues/ }).click();
+  await detail.getByRole("button", { name: "Correct detection" }).click();
+  await detail.getByLabel("Hide this payment from upcoming totals").check();
+  await detail.getByRole("button", { name: "Save corrections" }).click();
+  await expect(bills.getByRole("button", { name: /Reading dues/ })).toHaveCount(0);
+  await page.getByText(/Hidden, inactive & paid/).click();
+  await page.getByRole("button", { name: /Reading dues/ }).click();
+  await detail.getByRole("button", { name: "Correct detection" }).click();
+  await detail.getByRole("button", { name: "Reset corrections" }).click();
+  await expect(subscriptions.getByRole("button", { name: /Reading Membership/ })).toBeVisible();
+  for (const charge of history.charges) {
+    await api("DELETE", path + "/transactions/" + charge.id);
+  }
+});
 
 test("a transfer across months stays reviewable, a late-posted purchase remains searchable, and the CSV reconciles", async ({
   request,

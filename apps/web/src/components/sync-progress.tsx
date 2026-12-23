@@ -12,7 +12,7 @@ export function LastUpdated({ value }: { value: string | null }) {
   const date = new Date(value);
   return (
     <span>
-      Last updated{" "}
+      Last Fin sync{" "}
       <time dateTime={value} title={date.toLocaleString()} className="tabular-nums">
         {timestamp.format(date)}
       </time>

@@ -60,7 +60,8 @@ export function CashFlowRoute() {
         <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Cash Flow</h1>
         <p className="mt-[3px] text-[13px] text-text-muted">
           Posted USD activity in the {count} months ending {endDate}. Months without activity are omitted.{" "}
-          <Link className="text-link" to="/accounts?history=1">Check account history →</Link>
+          <Link className="text-link" to="/accounts?history=1">Check account history →</Link>{" "}
+          <Link className="text-link" to="/cash-forecast">30-day cash forecast →</Link>
         </p>
       </div>
 

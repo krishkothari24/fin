@@ -45,11 +45,11 @@ Fin supports one connection per institution in this workspace. When Plaid suppli
 
 ## Keeping accounts up to date
 
-After you enter the temporary Fin code, Fin checks each saved Plaid connection. A connection is due if it has never synced or its last saved update was at least 24 hours ago. Fin also remembers the last automatic attempt so a failure does not repeat on every unlock. The check runs on unlock only. Closing the app leaves the connections intact.
+Fin checks for due connections when you unlock and about every six hours while unlocked. Each connection waits at least six hours after its last saved sync or automatic attempt. If the trial is locked or closed when a connection becomes due, Fin checks the next time you unlock.
 
 Choose **Sync all** in **Accounts** or **Settings → Connected Accounts** to check now, even after a recent sync. **Refresh** still checks one institution. Fin skips imports, ongoing syncs and connections that need reauthorization. Use **Reconnect** if prompted. Locking Fin stops further reads from the batch.
 
-**Last updated** shows when Fin last saved a sync in your local time. Plaid may still have older data from the institution. A queued check or a failed read does not advance this time. Check the status beside a timestamp for incomplete history. Fin uses the existing products and skips [separately billed refreshes and real-time balance checks](https://plaid.com/docs/account/billing/).
+**Last Fin sync** shows when Fin last saved Plaid’s available data in your local time. A queued check or a failed read leaves the timestamp at the last successful sync. Purchases and balances can stay older until Plaid receives an update from the institution. Capital One sends posted transactions only. [Plaid on Capital One transactions](https://support.plaid.com/hc/en-us/articles/25286986638231-Are-pending-transactions-returned-for-Capital-One-accounts) · [Plaid on transaction update timing](https://support.plaid.com/hc/en-us/articles/15373384920599-Do-the-transactions-get-and-transactions-sync-endpoints-provide-real-time-data)
 
 ## Change account permissions
 

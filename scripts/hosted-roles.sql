@@ -15,7 +15,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Unsafe service login'; END IF;
   FOREACH t IN ARRAY ARRAY['profiles','plaid_items','accounts','transactions','transaction_details',
     'transaction_splits','balance_snapshots','dashboard_configs','webhook_events','securities',
-    'holdings','investment_transactions','liabilities','recurring_streams','manual_assets','budgets','goals','merchant_rules','_prisma_migrations']
+    'holdings','investment_transactions','liabilities','recurring_streams','recurring_corrections','manual_assets','budgets','goals','merchant_rules','_prisma_migrations']
   LOOP
     EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC,fin_dispatch,fin_worker',t);
     FOR b IN SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated') LOOP

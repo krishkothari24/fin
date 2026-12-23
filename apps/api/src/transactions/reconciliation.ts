@@ -5,6 +5,7 @@ import { IsIn, IsInt, IsOptional, IsUUID, Matches, Max, Min, ValidateIf } from "
 import { historyWindow, monthPeriod, plusDays, today } from "../calendar";
 import { ledger } from "../aggregations/ledger";
 import { refreshImportedRecurring } from "../imports/recurring";
+import { fingerprint } from "../imports/parse";
 import { PrismaService } from "../prisma/prisma.service";
 import { dismissalKey, matchTransfers, reviewSide, type TransferEntry } from "./transfer-matching";
 
@@ -35,7 +36,7 @@ interface StatementRow {
   description: string;
   merchant: string;
   category: string;
-  kind: "income" | "expense" | "transfer" | "currency";
+  kind: "income" | "expense" | "transfer" | "currency" | "duplicate";
   amount: string;
   currency: string | null;
   note: string | null;
@@ -103,33 +104,52 @@ export class ReconciliationService {
     return statementFile(month, rows);
   }
 
-  private async matches(userId: string, { start, end }: HistoryRange) {
+  private async entries(userId: string, { start, end }: HistoryRange) {
     const now = today();
     if (start > now) return [];
     // Check the full three days on both sides of a boundary candidate.
     const from = plusDays(start, -6),
       through = [plusDays(end, 6), now].sort()[0];
-    const rows = await this.db.$queryRaw<TransferEntry[]>`
+    return this.db.$queryRaw<TransferEntry[]>`
       ${ledger(userId, from, through)}
       SELECT l.id, l.account_id AS "accountId",l.account_name AS account,l.account_type AS "accountType",
              l.date::text AS date,l.name AS description,l.category,l.kind,l.amount::text AS amount,
-             d.dismissed_transfer AS "dismissedTransfer", l.customized AS blocked
+             d.dismissed_transfer AS "dismissedTransfer", d.reviewed_unmatched AS "reviewedUnmatched", l.customized AS blocked
       FROM ledger l
       JOIN accounts a ON a.id=l.account_id
       LEFT JOIN transaction_details d ON d.transaction_id=l.id
       WHERE l.currency='USD' AND a.currency='USD'
-        AND (l.kind='transfer' OR (NOT l.customized AND l.category IN ('OTHER','UNCATEGORIZED','LOAN_PAYMENTS')))
+        AND (l.kind='transfer' OR (l.kind<>'duplicate' AND NOT l.customized AND l.category IN ('OTHER','UNCATEGORIZED','LOAN_PAYMENTS')))
         AND ((l.account_type='depository' AND l.amount<>0) OR (l.account_type='credit' AND l.amount<0))
         AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id=l.id)
       UNION ALL
       SELECT t.id, a.id, a.name, a.type, t.date::text, t.name,
-             CASE WHEN t.amount>0 THEN 'TRANSFER_OUT' ELSE 'TRANSFER_IN' END, 'transfer', t.amount::text, NULL, false
+             CASE WHEN t.amount>0 THEN 'TRANSFER_OUT' ELSE 'TRANSFER_IN' END, 'transfer', t.amount::text, NULL, NULL, false
       FROM investment_transactions t JOIN accounts a ON a.id=t.account_id JOIN plaid_items i ON i.id=a.item_id
       WHERE i.user_id=${userId}::uuid AND a.type='investment' AND NOT a.is_hidden
         AND t.removed_at IS NULL AND t.date BETWEEN ${from}::date AND ${through}::date
         AND a.currency='USD' AND t.currency='USD' AND t.type='cash' AND t.security_id IS NULL
         AND ((t.amount<0 AND t.subtype IN ('deposit','contribution')) OR (t.amount>0 AND t.subtype='withdrawal'))`;
-    return matchTransfers(rows, start, end);
+  }
+
+  private async matches(userId: string, range: HistoryRange) {
+    return matchTransfers(await this.entries(userId, range), range.start, range.end);
+  }
+
+  async closeTransfers(userId: string, range: HistoryRange) {
+    const rows = await this.entries(userId, range);
+    const matches = matchTransfers(rows, range.start, range.end, true);
+    const paired = new Set(matches.flatMap((pair) => [pair.out.id, pair.incoming.id]));
+    const unmatched = rows
+      .filter((row) => row.kind === "transfer" && row.accountType !== "investment" &&
+        row.date >= range.start && row.date <= range.end && !paired.has(row.id))
+      .map(({ dismissedTransfer: _dismissed, reviewedUnmatched, blocked: _blocked, ...row }) => {
+        const { account: _name, ...identity } = row;
+        const confirmation = fingerprint(identity);
+        return { row, confirmation, reviewed: confirmation === reviewedUnmatched };
+      })
+      .sort((a, b) => b.row.date.localeCompare(a.row.date) || a.row.id.localeCompare(b.row.id));
+    return { pairs: matches.filter((p) => !p.dismissed && (p.out.kind !== "transfer" || p.incoming.kind !== "transfer")), unmatched };
   }
 
   async candidates(userId: string, month: string) {

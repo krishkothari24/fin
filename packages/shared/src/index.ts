@@ -152,6 +152,7 @@ export const transactionReports = [
   "transfer",
   "currency",
   "pending",
+  "duplicate",
 ] as const;
 export type TransactionReport = (typeof transactionReports)[number];
 export interface TransactionsPage {
@@ -281,6 +282,8 @@ export interface RecurringStreamDto {
   predictedNextDate: string | null;
   averageAmount: string | null; // positive magnitude; use `direction` for sign
   lastAmount: string | null;
+  /** User-entered expected payment, separate from the last posted charge. */
+  expectedAmount?: string;
   /** `averageAmount` normalized to a per-month figure using `frequency`. */
   monthlyEstimate: string | null;
   currency: string | null;
@@ -295,6 +298,67 @@ export interface RecurringResponse {
     monthlyOutflow: string; // active outflow streams, normalized to per-month
     currency: string;
   };
+}
+
+export const PAYMENT_FREQUENCIES = ["WEEKLY", "BIWEEKLY", "SEMI_MONTHLY", "MONTHLY", "ANNUALLY", "UNKNOWN"] as const;
+export const PAYMENT_KINDS = ["bill", "subscription", "unclassified"] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+export interface PaymentCorrection {
+  name?: string;
+  kind?: PaymentKind;
+  frequency?: RecurringFrequency;
+  amount?: string;
+  nextDate?: string;
+  hidden?: boolean;
+  paidDate?: string;
+}
+
+export interface UpcomingPayment {
+  key: string;
+  accountId: string;
+  accountName: string;
+  name: string;
+  kind: PaymentKind;
+  source: "detected" | "liability";
+  frequency: RecurringFrequency;
+  currency: string | null;
+  amount: string | null;
+  nextDate: string | null;
+  lastChargeDate: string | null;
+  active: boolean;
+  remainingDates: string[];
+  correction: PaymentCorrection | null;
+}
+
+export interface PaymentsResponse {
+  today: string;
+  remaining: Record<PaymentKind, string>;
+  payments: UpcomingPayment[];
+  inflows: RecurringStreamDto[];
+}
+
+export interface PaymentHistory {
+  match: "recorded" | "merchant" | "reported";
+  charges: { id: string | null; name: string; date: string; amount: string; currency: string | null }[];
+}
+
+export interface CashForecastEvent {
+  id: string;
+  date: string;
+  name: string;
+  amount: string;
+  kind: "deposit" | "bill" | "subscription" | "recurring";
+  href: string;
+}
+
+export interface CashForecastInputs {
+  start: string;
+  end: string;
+  startingBalance: string | null;
+  scheduled: CashForecastEvent[];
+  optionalBills: CashForecastEvent[];
+  undated: string[];
 }
 
 // ---- manual assets & liabilities (user-entered, off-platform net worth) ----
@@ -498,6 +562,7 @@ export interface MonthReview {
   hasData: boolean;
   hasPrevious: boolean;
   excludedTransfers: number;
+  excludedDuplicates?: number;
   excludedCurrency: number;
 }
 
@@ -676,6 +741,7 @@ export const tools = [
   "activity",
   "performance",
   "outlook",
+  "monthlyClose",
   "capacity",
   "payoff",
   "forecast",
@@ -869,6 +935,43 @@ export interface TransferReview extends HistoryRange {
   dismissed: number;
   page: number;
   pages: number;
+}
+
+export interface CloseReceipt {
+  id: string;
+  accountId: string;
+  account: string;
+  date: string;
+  description: string;
+  amount: string;
+  time: string | null;
+  source: "bank" | "import" | "sample";
+  supportsDuplicate: boolean;
+}
+
+export interface MonthlyClose extends HistoryRange {
+  statements: Array<{
+    accountId: string;
+    account: string;
+    source: string;
+    uncovered: HistoryRange[];
+    missingDays: number;
+  }>;
+  pairs: TransferPair[];
+  unmatched: Array<{ row: TransferSide; confirmation: string; reviewed: boolean }>;
+  duplicates: Array<{ rows: CloseReceipt[]; confirmation: string; reviewed: boolean }>;
+  excluded: Array<{ row: CloseReceipt; keptId: string; confirmation: string; active: boolean }>;
+}
+
+export const MONTHLY_CLOSE_ACTIONS = [
+  "exclude", "restore", "keep-all", "reopen-group", "review-unmatched", "reopen-unmatched",
+] as const;
+export interface MonthlyCloseDecision {
+  month: string;
+  action: (typeof MONTHLY_CLOSE_ACTIONS)[number];
+  id: string;
+  confirmation: string;
+  keptId?: string;
 }
 export interface MonthlyStatement {
   month: string;

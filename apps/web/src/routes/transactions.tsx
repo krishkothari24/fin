@@ -22,6 +22,7 @@ export function TransactionsRoute() {
     transfer: "Transfers and credit card payments",
     currency: "Other or missing currencies",
     pending: "Pending entries",
+    duplicate: "Approved duplicates excluded from totals",
   };
   const merchant = params.get("merchant") ?? undefined;
   const [search, setSearch] = useState(params.get("search") ?? "");

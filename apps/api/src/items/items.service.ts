@@ -32,7 +32,7 @@ import { mapPlaidAccount } from "./account.mapper";
 
 type ConnectedItem = { itemId: string; institutionName: string | null; accountsConnected: number };
 type TrialLease = ReturnType<LocalSessions["trialLease"]>;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const AUTOMATIC_SYNC_MS = 6 * 60 * 60 * 1000;
 class SyncBusyException extends ConflictException {}
 
 function syncInProgress(progress: ReturnType<typeof publicProgress>) {
@@ -456,12 +456,13 @@ export class ItemsService {
     return { added, removed: removed.length };
   }
 
-  // Keep the attempt separate from lastSyncedAt. A failed unlock check should
-  // neither report fresh data nor repeat every time the vault is unlocked.
-  private reserveUnlock(userId: string, itemId: string, now: Date) {
+  // Keep the attempt separate from lastSyncedAt so failures respect the
+  // cooldown without reporting fresh data. Retain the stored key used by
+  // earlier versions, which only checked on unlock.
+  private reserveAutomaticSync(userId: string, itemId: string, now: Date) {
     // Prisma writes UTC into timestamp(3) without a zone. Bind ISO text and
     // cast to that same type so PostgreSQL never applies the Mac's UTC offset.
-    const cutoff = new Date(now.getTime() - DAY_MS).toISOString();
+    const cutoff = new Date(now.getTime() - AUTOMATIC_SYNC_MS).toISOString();
     return this.prisma.withUserContext(
       userId,
       async () =>
@@ -478,7 +479,7 @@ export class ItemsService {
 
   /** Local trial only. Use the same cached reads, pinned accounts and incremental
    * cursors as an individual refresh. Never create a Link or force a bank refresh. */
-  async syncAll(lease: TrialLease, trigger: "unlock" | "manual") {
+  async syncAll(lease: TrialLease, trigger: "unlock" | "scheduled" | "manual") {
     const { userId } = lease;
     if (!this.trial) throw new NotFoundException();
     this.assertConnection(userId);
@@ -502,9 +503,9 @@ export class ItemsService {
         }
         try {
           if (
-            trigger === "unlock" &&
-            ((item.lastSyncedAt && now.getTime() - item.lastSyncedAt.getTime() < DAY_MS) ||
-              !(await this.reserveUnlock(userId, item.id, now)))
+            trigger !== "manual" &&
+            ((item.lastSyncedAt && now.getTime() - item.lastSyncedAt.getTime() < AUTOMATIC_SYNC_MS) ||
+              !(await this.reserveAutomaticSync(userId, item.id, now)))
           ) {
             result.recent++;
             continue;

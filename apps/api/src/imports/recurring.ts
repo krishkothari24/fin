@@ -4,7 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ledger } from "../aggregations/ledger";
 import { fingerprint } from "./parse";
 
-type Entry = Pick<Transaction, "name" | "date" | "amount" | "pfcPrimary">;
+type Entry = Pick<Transaction, "name" | "date" | "amount" | "pfcPrimary"> & { plaidTransactionId?: string };
 const iso = (t: Entry) => t.date.toISOString().slice(0, 10);
 
 /** Conservative repeating-payment heuristic for files that have no Plaid streams. */
@@ -45,6 +45,7 @@ export function inferRecurring(accountId: string, rows: Entry[]): Prisma.Recurri
     streams.push({
       accountId,
       plaidStreamId: "import:" + key,
+      transactionIds: series.flatMap((row) => row.plaidTransactionId ? [row.plaidTransactionId] : []),
       direction: last.amount.gt(0) ? "outflow" : "inflow",
       description: last.name,
       category: last.pfcPrimary,
@@ -72,10 +73,11 @@ export async function refreshImportedRecurring(db: PrismaService, userId: string
   if (!owned.length) return;
   const rows = await db.$queryRaw<Entry[]>`
     ${ledger(userId, undefined, undefined, accountId, { includeHidden: true })}
-    SELECT name,date,sum(amount) amount,
-      CASE WHEN count(DISTINCT category)=1 THEN min(category) END AS "pfcPrimary"
-    FROM ledger WHERE (kind='income' AND amount<0) OR (kind='expense' AND amount>0)
-    GROUP BY id,name,date ORDER BY date,id`;
+    SELECT l.name,l.date,sum(l.amount) amount,t.plaid_transaction_id AS "plaidTransactionId",
+      CASE WHEN count(DISTINCT l.category)=1 THEN min(l.category) END AS "pfcPrimary"
+    FROM ledger l JOIN transactions t ON t.id=l.id
+    WHERE (l.kind='income' AND l.amount<0) OR (l.kind='expense' AND l.amount>0)
+    GROUP BY l.id,l.name,l.date,t.plaid_transaction_id ORDER BY l.date,l.id`;
   await db.recurringStream.deleteMany({ where: { accountId, plaidStreamId: { startsWith: "import:" } } });
   const data = inferRecurring(accountId, rows);
   if (data.length) await db.recurringStream.createMany({ data });

@@ -8,6 +8,7 @@ export const skills = {
     portfolio: false,
     description: "automatic review, unusual spending, subscription increases, trend or monthly insights",
   },
+  monthlyClose: { portfolio: false, description: "review unverified statement days, unmatched transfers, and possible duplicate transactions for a month" },
   overview: { portfolio: false, description: "cash flow, savings rate, income minus spending for a period" },
   spending: { portfolio: false, description: "category totals, rankings" },
   transactions: { portfolio: false, description: "receipts, specific merchants, charges, filters, refunds" },

@@ -30,6 +30,12 @@ Open [Fin on this computer](http://127.0.0.1:4387). On a Mac with dependencies i
 6. Open **Monthly report** from Overview. Choose any month to see changes, a rolling 12-month summary and your statement checks. **Print or save PDF** opens the browser print dialog. Store any saved copy securely. Select the Overview bell or **Settings → Alerts** to check due dates, budget use, low bank balances and stale prices.
 7. Use **Lock workspace** when finished. A new login expires after 12 hours. Restarting the server invalidates every session. To change the local password and lock all personal tabs, use **Settings → Profile**. There is no password reset by email.
 
+Open **Reports → Bills & subscriptions** for upcoming due dates and estimated payments left this month. Select an item to see its charges, correct its schedule or mark a due date paid. Fin keeps corrections when the same payment is detected again.
+
+Open **Planning → Cash forecast** to compare your lowest projected checking balance over 30 days with and without a hypothetical brokerage transfer. Include any card or loan bills you pay from the selected checking account.
+
+Open **Reports → Monthly close**, or ask Fin to review the monthly close. Unverified statement dates link to account history and transactions. Review both sides of suggested transfers and approve duplicates one at a time. Duplicate exclusions can be restored from the review.
+
 ## Optional bank sync
 
 **To test a real US account on this Mac**, use [Open Plaid Trial.command](Open%20Plaid%20Trial.command) or `pnpm local:trial`. Follow the [private trial checklist](docs/PLAID-TRIAL.md). Port 4397 uses a separate encrypted volume, optional vault storage for Plaid credentials and an initial request for up to two years of activity. For existing links, [preview and backfill the last 24 months](docs/PLAID-TRIAL.md#older-account-history) with `pnpm -s local:trial:backfill`. Type `save` once to remember the keys there. On future launches, unlock the vault and press Return to reuse them. Choose investments or bank accounts and cards, then select any number of eligible USD accounts under the same login in Plaid. For an existing login, use **Manage accounts in Plaid** to change the shared accounts. **Disconnect all** revokes the whole login. Check product access and fees first. Stopping the app leaves the authorization in place. Ask Fin can run Qwen 3.5 9B on this Mac with cloud AI disabled.

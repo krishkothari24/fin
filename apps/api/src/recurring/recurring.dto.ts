@@ -2,7 +2,7 @@ import { RecurringStream } from "@prisma/client";
 import { RecurringDirection, RecurringStreamDto } from "@fin/shared";
 import { monthlyEstimate } from "./recurring.mappers";
 
-export function toRecurringStreamDto(s: RecurringStream): RecurringStreamDto {
+export function toRecurringStreamDto(s: Omit<RecurringStream, "transactionIds">): RecurringStreamDto {
   const averageAmount = s.averageAmount?.toString() ?? null;
   return {
     id: s.id,

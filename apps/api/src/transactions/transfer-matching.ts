@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import type { TransferPair, TransferSide } from "@fin/shared";
 import { plusDays } from "../calendar";
 
-export type TransferEntry = TransferSide & { dismissedTransfer?: string | null; blocked?: boolean };
+export type TransferEntry = TransferSide & {
+  dismissedTransfer?: string | null;
+  reviewedUnmatched?: string | null;
+  blocked?: boolean;
+};
 
 const unrelated =
   /\b(?:refund(?:ed)?|return(?:s|ed)?|revers(?:al|ed)|chargeback|rewards?|statement credit|cash\s*back|payroll|salary|direct dep(?:osit)?|dividend|interest|mortgage|student loan|auto loan|fees?|rebate|reimbursement)\b/i;
@@ -56,7 +60,7 @@ function evidence(out: TransferSide, incoming: TransferSide): TransferPair["evid
 
 /** Exact signed decimals, no floating point or tolerance. A pair must be
  * unique in both directions, even across the edges of the selected period. */
-export function matchTransfers(sides: TransferEntry[], start: string, end: string): TransferPair[] {
+export function matchTransfers(sides: TransferEntry[], start: string, end: string, includeClassified = false): TransferPair[] {
   type Entry = {
     row: TransferSide;
     lane: keyof typeof compatible;
@@ -66,7 +70,7 @@ export function matchTransfers(sides: TransferEntry[], start: string, end: strin
   };
   const buckets = new Map<string, Map<string, Entry[]>>();
   const outgoing: Entry[] = [];
-  for (const { dismissedTransfer, blocked, ...row } of sides) {
+  for (const { dismissedTransfer, reviewedUnmatched: _reviewed, blocked, ...row } of sides) {
     const type = lane(row);
     if (!type || !/^-?\d+(?:\.\d{1,4})?$/.test(row.amount) || !/[1-9]/.test(row.amount)) continue;
     const [units, decimals = ""] = row.amount.split(".");
@@ -105,12 +109,12 @@ export function matchTransfers(sides: TransferEntry[], start: string, end: strin
     const destination = counterpart(origin);
     // Keep already confirmed sides in the pool to prevent reusing the
     // untouched bank-labeled half with a different payment after a refresh.
-    if (!destination || origin.blocked || destination.blocked || counterpart(destination) !== origin)
-      continue;
+    if (!destination || counterpart(destination) !== origin) continue;
     const out = origin.row,
       incoming = destination.row;
+    const classified = out.kind === "transfer" && incoming.kind === "transfer";
+    if (classified ? !includeClassified : origin.blocked || destination.blocked) continue;
     if (!inPeriod(out) && !inPeriod(incoming)) continue;
-    if (out.kind === "transfer" && incoming.kind === "transfer") continue;
     const pair = { out, incoming };
     const saved = reviewSide(pair) === out ? origin.dismissed : destination.dismissed;
     const dismissed = !!saved && saved === dismissalKey(pair);

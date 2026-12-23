@@ -443,6 +443,12 @@ function Review({ report: r }: { report: MonthlyReport }) {
             <span>Transfers or card payments excluded</span>
             {r.excludedTransfers}
           </Link>
+          {!!r.excludedDuplicates && (
+            <Link className="row hover:text-accent" to={ledger(r) + "&report=duplicate"}>
+              <span>Approved duplicates excluded</span>
+              {r.excludedDuplicates}
+            </Link>
+          )}
           <Link className="row hover:text-accent" to={ledger(r) + "&report=currency"}>
             <span>Other or missing currencies excluded</span>
             {r.excludedCurrency}
@@ -477,6 +483,7 @@ export function MonthlyReportRoute() {
         </div>
         <div className="flex flex-wrap gap-3 print:hidden">
           <MonthPicker month={month} select={select} />
+          <Link className="btn" to={"/monthly-close?month=" + month}>Monthly close</Link>
           <button className="btn" disabled={!r || !!error} onClick={() => window.print()}>
             <Printer size={15} />
             Print or save PDF

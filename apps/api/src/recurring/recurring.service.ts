@@ -1,30 +1,52 @@
 import { today, plusDays } from "../calendar";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { RecurringResponse, RecurringStreamDto } from "@fin/shared";
+import {
+  PaymentCorrection,
+  RecurringResponse,
+  RecurringStreamDto,
+} from "@fin/shared";
 import { PrismaService } from "../prisma/prisma.service";
+import { fingerprint } from "../imports/parse";
 import { ListRecurringQuery } from "./dto/list-recurring.query";
+import { detectedPaymentDates } from "./payment-schedule";
 import { toRecurringStreamDto } from "./recurring.dto";
+import { monthlyEstimate } from "./recurring.mappers";
 
 @Injectable()
 export class RecurringService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Recurring streams for the user (hidden accounts excluded), split by direction. */
-  async listRecurring(userId: string, q: ListRecurringQuery): Promise<RecurringResponse> {
+  async listRecurring(
+    userId: string,
+    q: ListRecurringQuery,
+  ): Promise<RecurringResponse> {
     const where: Prisma.RecurringStreamWhereInput = {
       account: {
         isHidden: false,
         item: { userId },
         ...(q.accountId ? { id: q.accountId } : {}),
       },
-      ...(q.activeOnly ? { isActive: true } : {}),
     };
 
     const rows = await this.prisma.recurringStream.findMany({
       where,
-      orderBy: [{ isActive: "desc" }, { averageAmount: { sort: "desc", nulls: "last" } }],
+      orderBy: [
+        { isActive: "desc" },
+        { averageAmount: { sort: "desc", nulls: "last" } },
+      ],
     });
+    const corrections = new Map(
+      (
+        await this.prisma.recurringCorrection.findMany({
+          where: { account: where.account },
+        })
+      ).map((item) => [
+        item.accountId + item.key,
+        item.settings as PaymentCorrection,
+      ]),
+    );
 
     const inflows: RecurringStreamDto[] = [];
     const outflows: RecurringStreamDto[] = [];
@@ -32,13 +54,34 @@ export class RecurringService {
     let monthlyOutflow = new Prisma.Decimal(0);
     const currency = "USD";
 
-    const cutoff = plusDays(today(), -5);
+    const now = today();
+    const cutoff = plusDays(now, -5);
     for (const row of rows) {
       const dto = toRecurringStreamDto(row);
-      if (dto.status === "ESTIMATED" && dto.predictedNextDate && dto.predictedNextDate < cutoff) {
+      const correction =
+        dto.direction === "outflow"
+          ? corrections.get(row.accountId + fingerprint(row.plaidStreamId))
+          : undefined;
+      if (correction) {
+        const schedule = detectedPaymentDates(dto, correction, now);
+        dto.description = correction.name ?? dto.description;
+        dto.merchantName = correction.name ?? dto.merchantName;
+        dto.frequency = schedule.frequency;
+        dto.predictedNextDate = schedule.nextDate;
+        dto.isActive = schedule.active;
+        dto.expectedAmount = correction.amount;
+        dto.monthlyEstimate = monthlyEstimate(
+          dto.frequency,
+          correction.amount ?? dto.averageAmount,
+        );
+      } else if (
+        dto.status === "ESTIMATED" &&
+        dto.predictedNextDate &&
+        dto.predictedNextDate < cutoff
+      ) {
         dto.isActive = false;
-        if (q.activeOnly) continue;
       }
+      if (q.activeOnly && !dto.isActive) continue;
 
       // Only active streams contribute to the monthly run-rate totals.
       const monthly =

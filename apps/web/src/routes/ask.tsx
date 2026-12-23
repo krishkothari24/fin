@@ -21,7 +21,7 @@ import { api } from "@/lib/api";
 const prompts = {
   finance: [
     "How am I doing this month?",
-    "Where did my money go last month?",
+    "Review the monthly close for last month",
     "Show purchases over $100 last month",
     "Which bills are due?",
     "How much can I invest and how would I allocate it?",

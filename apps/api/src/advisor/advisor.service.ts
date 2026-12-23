@@ -23,6 +23,7 @@ import { GoalsService } from "../goals/goals.service";
 import { RecurringService } from "../recurring/recurring.service";
 import { LiabilitiesService } from "../liabilities/liabilities.service";
 import { Planner } from "./planner";
+import { MonthlyCloseService } from "../transactions/monthly-close";
 import { localAnswer } from "./local-answer";
 import { sensitive, blocked } from "./language";
 
@@ -70,6 +71,7 @@ export class Advisor {
     private readonly memory: AdvisorMemory,
     private readonly scenarios: Scenarios,
     private readonly frontier: Frontier,
+    private readonly monthlyClose: MonthlyCloseService,
   ) {}
 
   async ask(
@@ -126,7 +128,7 @@ export class Advisor {
             ).map((m) => m.merchant),
           )
         : [];
-      const requests = workflows(question, scope, plan, also, last, merchants, today(), parts);
+      const requests = plan.tool === "monthlyClose" ? [{ plan, q: question }] : workflows(question, scope, plan, also, last, merchants, today(), parts);
       const steps: ChatStep[] = [];
       let capacity: string | undefined;
       for (const { plan: p, q } of requests) {
@@ -176,6 +178,39 @@ export class Advisor {
     };
   }
   private async answer(userId: string, p: ChatPlan, scope: ChatScope, q: string): Promise<Response> {
+    if (p.tool === "monthlyClose") {
+      const month = p.start ? monthOf(p.start) : monthOf(today(), -1);
+      const close = await this.monthlyClose.list(userId, month);
+      const statementCount = close.statements.filter((account) => account.missingDays).length;
+      const unmatched = close.unmatched.filter((entry) => !entry.reviewed);
+      const duplicates = close.duplicates.filter((group) => !group.reviewed);
+      const counts = [
+        [statementCount, "bank or card account", " with unverified statement days"],
+        [close.pairs.length, "possible transfer match", ""],
+        [unmatched.length, "unmatched transfer", ""],
+        [duplicates.length, "possible duplicate group", " to review"],
+      ] as const;
+      const summary = counts.map(([count, name, detail]) =>
+        count + " " + name + (count === 1 ? "" : name.endsWith("match") ? "es" : "s") + detail,
+      );
+      const suffix = "/monthly-close?month=" + month;
+      const label = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(close.start));
+      return {
+        answer: close.statements.length
+          ? label + " has " + summary.slice(0, -1).join(", ") + ", and " + summary.at(-1) + "."
+          : "I don’t have visible USD bank or credit card accounts to review for " + label + ".",
+        detail: "Open Monthly close to see the records and approve any corrections.",
+        evidence: [
+          item("Statement coverage", "Accounts with unverified days", String(statementCount), suffix + "#statements"),
+          item("Transfer review", "Possible matches and unmatched transfers", String(close.pairs.length + unmatched.length), suffix + "#transfers"),
+          item("Duplicate review", "Possible duplicate groups", String(duplicates.length), suffix + "#duplicates"),
+          ...duplicates.slice(0, 1).flatMap((group) => group.rows.slice(0, 2).map((row) =>
+            item(row.description, row.account + " · " + row.date, usd(row.amount), "/transactions?id=" + row.id),
+          )),
+        ],
+        followUps: ["Review the monthly close for this month", "What about the month before?"],
+      };
+    }
     const day = today(),
       month = p.start?.slice(0, 7) ?? monthOf(day);
     const start = p.start ?? month + "-01",
@@ -522,7 +557,7 @@ export class Advisor {
             .map((o) => ({
               title: o.merchantName ?? o.description,
               date: o.predictedNextDate,
-              value: o.lastAmount ?? o.averageAmount,
+              value: o.expectedAmount ?? o.lastAmount ?? o.averageAmount,
               href: "/recurring",
               label: "Estimated",
             })),
@@ -790,7 +825,7 @@ export class Advisor {
     bankAccounts?: string[],
   ): Promise<Response> {
     const lookup = p.tool === "transactions";
-    const filters: Prisma.Sql[] = [Prisma.sql`kind <> 'currency'`];
+    const filters: Prisma.Sql[] = [Prisma.sql`kind NOT IN ('currency','duplicate')`];
     if (bankAccounts) {
       filters.push(
         Prisma.sql`account_id IN (${Prisma.join(bankAccounts.map((id) => Prisma.sql`${id}::uuid`))})`,

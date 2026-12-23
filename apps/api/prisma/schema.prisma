@@ -86,6 +86,7 @@ model Account {
   investmentTxns   InvestmentTransaction[]
   liability        Liability?
   recurringStreams RecurringStream[]
+  recurringCorrections RecurringCorrection[]
   goals            Goal[]
 
   @@index([itemId])
@@ -112,6 +113,7 @@ model Transaction {
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
   detail             TransactionDetail?
+  duplicateMarks     TransactionDetail[] @relation("DuplicateKeeper")
   splits             TransactionSplit[]
 
   @@index([accountId, date])
@@ -130,11 +132,16 @@ model TransactionDetail {
   categoryOverride String?     @map("category_override") // Plaid personal_finance_category primary
   /// Fingerprint of a reviewed pair the user chose to keep separate.
   dismissedTransfer String?    @map("dismissed_transfer")
+  reviewedUnmatched String?    @map("reviewed_unmatched")
+  reviewedDuplicate String?    @map("reviewed_duplicate")
+  duplicateOfId     String?    @map("duplicate_of_id") @db.Uuid
+  duplicateOf       Transaction? @relation("DuplicateKeeper", fields: [duplicateOfId], references: [id], onDelete: SetNull)
   tags             String[]    @default([])
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")
 
   @@map("transaction_details")
+  @@index([duplicateOfId])
 }
 
 /// One line of a user-split transaction. The parent Transaction.amount stays the
@@ -299,6 +306,7 @@ model RecurringStream {
   accountId         String    @map("account_id") @db.Uuid
   account           Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   plaidStreamId     String    @unique @map("plaid_stream_id")
+  transactionIds    String[]  @default([]) @map("transaction_ids")
   direction         String // inflow | outflow
   description       String
   merchantName      String?   @map("merchant_name")
@@ -316,6 +324,17 @@ model RecurringStream {
 
   @@index([accountId])
   @@map("recurring_streams")
+}
+
+/// Keyed independently of a detected row so provider refreshes can replace streams.
+model RecurringCorrection {
+  accountId String  @map("account_id") @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  key       String
+  settings  Json
+
+  @@id([accountId, key])
+  @@map("recurring_corrections")
 }
 
 /// A user-entered, off-platform net-worth item (real estate, vehicle, cash, crypto,

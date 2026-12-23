@@ -50,6 +50,8 @@ const methods: Record<FinanceTool, string> = {
     "I use recorded market value divided by shares for price. I subtract the basis of the shares selected in each case, separating gains by holding period. The tax illustration applies available rates to positive totals by period.",
   outlook:
     "I compare the most recent completed month with earlier active months, then check for unusual purchases, recurring price changes, alerts, allocation gaps and taxable losses.",
+  monthlyClose:
+    "I check reconciled statement coverage, compare posted transfers across visible accounts, and look for identical merchant, date and signed amount on the same account. Possible matches require your approval.",
   help: "",
 };
 export function method(s: ChatStep) {

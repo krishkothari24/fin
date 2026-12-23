@@ -143,8 +143,8 @@ export function HistoryCoveragePanel({
 }) {
   const [params] = useSearchParams();
   const [open, setOpen] = useState(params.get("history") === "1");
-  const [selected, setSelected] = useState<string>();
-  const [monthStart, setMonthStart] = useState("");
+  const [selected, setSelected] = useState(params.get("account") ?? undefined);
+  const [monthStart, setMonthStart] = useState((params.get("month") ?? "") + "-01");
   const query = useQuery({
     queryKey: ["accounts", "history-coverage"],
     queryFn: () => api.get<HistoryCoverage>("/accounts/history-coverage"),
@@ -152,7 +152,7 @@ export function HistoryCoveragePanel({
     gcTime: 0,
   });
   const months = query.data?.accounts[0]?.months ?? [];
-  const index = months.findIndex((month) => month.start === monthStart);
+  const index = months.findIndex((month) => month.start.slice(0, 7) === monthStart.slice(0, 7));
   const activeIndex = index < 0 ? months.length - 1 : index;
   const active = months[activeIndex];
   const byId = new Map(accounts.map((a) => [a.id, a]));

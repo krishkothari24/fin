@@ -32,16 +32,18 @@ const sections = [
     Icon: NotebookText,
     links: [
       ["Monthly report", "/report"],
+      ["Monthly close", "/monthly-close"],
       ["Net worth", "/net-worth"],
       ["Spending", "/spending"],
       ["Cash flow", "/cash-flow"],
-      ["Recurring", "/recurring"],
+      ["Bills & subscriptions", "/recurring"],
     ],
   },
   {
     title: "Planning",
     Icon: Wallet,
     links: [
+      ["Cash forecast", "/cash-forecast"],
       ["Budgets", "/budgets"],
       ["Goals", "/goals"],
       ["Liabilities", "/liabilities"],
