@@ -105,6 +105,12 @@ export async function checkCoverageAndTransfers({
     { start, end: year + "-03-31" },
     { start: year + "-06-01", end: before.statements.eligible.end },
   ]);
+  const closeApril = () => get("/transactions/monthly-close?month=" + year + "-04");
+  const verified = (await closeApril()).statements.find((statement) => statement.accountId === linked.id);
+  assert.deepEqual(verified.uncovered, []);
+  assert.equal(verified.missingDays, 0);
+  const unverifiedSavings = (await closeApril()).statements.find((statement) => statement.accountId === savings.id);
+  assert.equal(unverifiedSavings.missingDays, 30);
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
@@ -122,6 +128,9 @@ export async function checkCoverageAndTransfers({
   await close();
   await expect(accountRow(savings).getByText("0 Plaid · 0 from files")).toBeVisible();
   await expect(accountRow(savings).getByText("Statement verified")).toBeVisible();
+  const verifiedSavings = (await closeApril()).statements.find((statement) => statement.accountId === savings.id);
+  assert.deepEqual(verifiedSavings.uncovered, []);
+  assert.equal(verifiedSavings.missingDays, 0);
   const quiet = {
     kind: "transactions",
     csv: "Date,Description,Amount",

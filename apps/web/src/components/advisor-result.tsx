@@ -112,7 +112,7 @@ export function ResultCard({
           {show.map((e, j) => (
             <Link
               key={j}
-              className="row px-3 py-2.5 hover:bg-white/5"
+              className="row px-3 py-2.5 hover:bg-surface-hover"
               to={e.href}
               onClick={() => {
                 if (step.scenario) setScenario(step.scenario);

@@ -20,7 +20,7 @@ export class AggregationsController {
 
   @Get("review")
   review(@CurrentUser() user: AuthUser, @Query() query: ReviewQuery) {
-    return this.aggregations.review(user.id, query.month);
+    return this.aggregations.review(user.id, query.month, { includeFlows: true });
   }
 
   @Get("net-worth")

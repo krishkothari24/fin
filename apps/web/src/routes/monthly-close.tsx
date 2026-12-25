@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowUpRight, Info, Sparkles } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import type {
   CloseReceipt,
@@ -51,19 +51,8 @@ export function MonthlyCloseRoute() {
   });
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[23px] font-bold tracking-tight">
-            Monthly close
-          </h1>
-          <p className="mt-1 text-[13px] text-text-muted">
-            {query.data
-              ? formatDate(query.data.start) +
-                " – " +
-                formatDate(query.data.end)
-              : monthName(month)}
-          </p>
-        </div>
+      <header className="heading">
+        <h1>Monthly close</h1>
         <div className="flex flex-wrap items-center gap-2">
           <MonthPicker month={month} select={select} />
           <Link
@@ -179,17 +168,23 @@ function CloseReview({ data, month }: { data: MonthlyClose; month: string }) {
               [
                 "#statements",
                 statementGaps.length,
-                "Accounts with statement gaps",
+                statementGaps.length === 1
+                  ? "Account with statement gaps"
+                  : "Accounts with statement gaps",
               ],
               [
                 "#transfers",
                 data.pairs.length + openTransfers.length,
-                "Transfers to review",
+                data.pairs.length + openTransfers.length === 1
+                  ? "Transfer to review"
+                  : "Transfers to review",
               ],
               [
                 "#duplicates",
                 openDuplicates.length,
-                "Possible duplicate groups",
+                openDuplicates.length === 1
+                  ? "Possible duplicate group"
+                  : "Possible duplicate groups",
               ],
             ] as const
           ).map(([href, count, label]) => (
@@ -609,6 +604,7 @@ function ReviewSection({
   note: string;
   children: ReactNode;
 }) {
+  const [showNote, setShowNote] = useState(false);
   return (
     <section
       id={id}
@@ -616,10 +612,26 @@ function ReviewSection({
       aria-labelledby={id + "-title"}
     >
       <header>
-        <h2 id={id + "-title"} className="text-[15px] font-semibold">
-          {title}
-        </h2>
-        <p className="mt-1 text-[12px] text-text-muted">{note}</p>
+        <div className="row">
+          <h2 id={id + "-title"}>{title}</h2>
+          <button
+            type="button"
+            className="icon-btn size-8 min-h-8"
+            onClick={() => setShowNote(!showNote)}
+            aria-controls={id + "-note"}
+            aria-expanded={showNote}
+            aria-label={"About " + title.toLowerCase()}
+          >
+            <Info size={16} />
+          </button>
+        </div>
+        <p
+          id={id + "-note"}
+          hidden={!showNote}
+          className="mt-2 rounded-lg bg-bg p-3 text-[13px]"
+        >
+          {note}
+        </p>
       </header>
       {children}
     </section>

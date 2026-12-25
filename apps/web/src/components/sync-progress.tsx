@@ -49,7 +49,7 @@ export function SyncProgress({
   );
   if (!rows.length) return null;
   return (
-    <ul className={details ? "mt-3 grid gap-1.5" : "grid gap-1.5 border-b border-white/5 px-5 py-2.5"}>
+    <ul className={details ? "mt-3 grid gap-1.5" : "grid gap-1.5 border-b border-border-subtle px-5 py-2.5"}>
       {rows.map((entry) => {
         const paused = offline && (entry.state === "syncing" || entry.state === "waiting");
         return (

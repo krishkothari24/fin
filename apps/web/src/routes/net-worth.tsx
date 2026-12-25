@@ -119,10 +119,14 @@ export function NetWorthRoute() {
                   </button>
                 )}
               </div>
-              <p className="muted mt-2">
-                Last recorded day of each month. Earlier balances carry forward. The chart and table exclude
-                manual assets and liabilities. New accounts, deposits and withdrawals affect the change.
-              </p>
+              <details className="mt-1.5 text-[13px]">
+                <summary className="cursor-pointer text-accent">How balances are calculated</summary>
+                <p className="mt-2">
+                  Each month uses the last recorded balance and carries earlier values forward. History
+                  excludes manual assets and liabilities. New accounts, deposits and withdrawals affect the
+                  change.
+                </p>
+              </details>
             </div>
             {closes.length ? (
               <div className="overflow-auto">
@@ -144,10 +148,13 @@ export function NetWorthRoute() {
                       return (
                         <tr key={s.date}>
                           <td>
-                            <Link className="text-link" to={"/?month=" + s.date.slice(0, 7)}>
+                            <Link
+                              title={formatDate(s.date)}
+                              className="text-link"
+                              to={"/?month=" + s.date.slice(0, 7)}
+                            >
                               {monthName(s.date.slice(0, 7))} →
                             </Link>
-                            <div className="muted">{formatDate(s.date)}</div>
                           </td>
                           <td>{s.accounts}</td>
                           <td>{money(s.assets)}</td>

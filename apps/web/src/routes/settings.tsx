@@ -43,11 +43,11 @@ function Switch({ on, onClick, label }: { on: boolean; onClick: () => void; labe
       onClick={onClick}
       className={cn(
         "relative h-[19px] w-[34px] shrink-0 rounded-full transition-colors",
-        on ? "bg-accent/40" : "bg-white/10",
+        on ? "bg-accent" : "bg-[#89999f]",
       )}
     >
       <span
-        className="absolute top-0.5 h-[15px] w-[15px] rounded-full bg-text-primary transition-[left]"
+        className="absolute top-0.5 h-[15px] w-[15px] rounded-full bg-white shadow-sm transition-[left]"
         style={{ left: on ? 17 : 2 }}
       />
     </button>
@@ -63,30 +63,33 @@ export function SettingsRoute() {
   const setTab = (tab: SettingsTab) => change({ tab });
 
   return (
-    <div className="animate-[fadeIn_0.25s_ease] flex flex-col gap-7 sm:flex-row">
-      <div className="flex sm:w-[190px] shrink-0 flex-col gap-[3px]">
-        <h1 className="mb-4 text-[20px] font-bold tracking-[-0.01em] text-text-primary">Settings</h1>
-        {(
-          [
-            ["dashboard", "Dashboard"],
-            ["alerts", "Alerts"],
-            ["assistant", "AI & memory"],
-            ["connected", "Connected Accounts"],
-            ["profile", "Profile"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={cn(
-              "rounded-lg px-3 py-2.5 text-left text-[13px] font-medium",
-              tab === key ? "bg-accent/[0.12] text-accent" : "text-text-secondary hover:bg-white/5",
-            )}
-          >
-            {label}
-          </button>
-        ))}
+    <div className="flex flex-col gap-4 sm:flex-row sm:gap-7">
+      <div className="min-w-0 shrink-0 sm:w-[190px]">
+        <h1 className="mb-3">Settings</h1>
+        <nav aria-label="Settings" className="flex flex-wrap gap-1 sm:flex-col">
+          {(
+            [
+              ["dashboard", "Dashboard"],
+              ["alerts", "Alerts"],
+              ["assistant", "AI & memory"],
+              ["connected", "Connected Accounts"],
+              ["profile", "Profile"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-current={tab === key ? "page" : undefined}
+              onClick={() => setTab(key)}
+              className={cn(
+                "rounded-lg px-2.5 py-2 text-left text-[13px] font-medium sm:px-3 sm:py-2.5",
+                tab === key ? "bg-accent/[0.12] text-accent" : "text-text-secondary hover:bg-surface-hover",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </div>
 
       <div className="min-w-0 max-w-[640px] flex-1">
@@ -183,25 +186,19 @@ function DashboardTab() {
   return (
     <div className="flex flex-col gap-[18px]">
       <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-        <div className="mb-1 text-[13.5px] font-semibold text-text-primary">Widgets</div>
-        <div className="mb-4 text-[12px] text-text-muted">
-          Choose which cards show on your home dashboard, and in what order.
-        </div>
+        <h2 className="mb-3">Widgets</h2>
         <div className="flex flex-col gap-2">
           {sorted.map((w, idx) => (
-            <div
-              key={w.id}
-              className="flex items-center justify-between rounded-[9px] bg-white/[0.02] px-3 py-2.5"
-            >
+            <div key={w.id} className="flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
               <div className="text-[13px] font-medium text-text-primary">{WIDGET_LABELS[w.id]}</div>
-              <div className="flex items-center gap-4">
-                <div className="flex gap-1.5">
+              <div className="flex shrink-0 items-center gap-3">
+                <div className="flex gap-1">
                   <button
                     type="button"
                     disabled={idx === 0}
                     aria-label={"Move " + WIDGET_LABELS[w.id] + " up"}
                     onClick={() => moveWidget(w.id, -1)}
-                    className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-white/5 text-[11px] text-text-secondary disabled:text-[#333A48]"
+                    className="icon-btn size-8 min-h-8 text-[11px] disabled:opacity-30"
                   >
                     ▲
                   </button>
@@ -210,7 +207,7 @@ function DashboardTab() {
                     disabled={idx === sorted.length - 1}
                     aria-label={"Move " + WIDGET_LABELS[w.id] + " down"}
                     onClick={() => moveWidget(w.id, 1)}
-                    className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-white/5 text-[11px] text-text-secondary disabled:text-[#333A48]"
+                    className="icon-btn size-8 min-h-8 text-[11px] disabled:opacity-30"
                   >
                     ▼
                   </button>
@@ -227,20 +224,17 @@ function DashboardTab() {
       </div>
 
       <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-        <div className="mb-4 text-[13.5px] font-semibold text-text-primary">Preferences</div>
+        <h2 className="mb-4">Preferences</h2>
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[13px] font-medium text-text-primary">Default date range</div>
-              <div className="text-[11.5px] text-text-faint">
-                Used on pages that accept a date range, until you pick one.
-              </div>
             </div>
             <select
               aria-label="Default date range"
               value={config.defaultRangeDays}
               onChange={(e) => mutation.mutate({ ...config, defaultRangeDays: Number(e.target.value) })}
-              className="rounded-lg border border-white/10 bg-bg px-3 py-2 text-[13px] text-text-primary outline-none"
+              className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-[13px] text-text-primary outline-none"
             >
               {[7, 14, 30, 60, 90].map((d) => (
                 <option key={d} value={d}>
@@ -252,9 +246,6 @@ function DashboardTab() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[13px] font-medium text-text-primary">Currency</div>
-              <div className="text-[11.5px] text-text-faint">
-                Combined totals use USD. Other currencies are shown separately.
-              </div>
             </div>
             <span className="text-[13px] text-text-secondary">USD</span>
           </div>
@@ -437,7 +428,7 @@ function ConnectedAccountsTab() {
                   <button
                     type="button"
                     onClick={() => setConfirmingId(null)}
-                    className="rounded-[7px] bg-white/[0.06] px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
+                    className="rounded-[7px] bg-track px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
                   >
                     Cancel
                   </button>
@@ -466,7 +457,7 @@ function ProfileTab() {
   return (
     <div className="rounded-[14px] border border-border-subtle bg-surface px-6 py-[22px]">
       <div className="mb-5 flex items-center gap-3.5">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#1a2233] text-[15px] font-bold text-text-secondary">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent/10 text-[15px] font-bold text-text-secondary">
           {email ? email.slice(0, 2).toUpperCase() : "?"}
         </span>
         <div>

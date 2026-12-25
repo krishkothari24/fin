@@ -1,3 +1,4 @@
+import { ListFilter } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MerchantRuleDto } from "@fin/shared";
@@ -25,8 +26,8 @@ export function MerchantRules() {
   });
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}>
-        Merchant rules
+      <button type="button" className="btn max-sm:px-2.5" aria-label="Merchant rules" title="Merchant rules" onClick={() => setOpen(true)}>
+        <ListFilter size={16} /><span className="max-sm:hidden">Merchant rules</span>
       </button>
       {open && (
         <Modal

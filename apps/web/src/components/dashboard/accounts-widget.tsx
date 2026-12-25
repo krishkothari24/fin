@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import { ArrowUpRight, Landmark, CreditCard, ChartNoAxesCombined, Wallet } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { AccountIcon } from "@/components/account-icon";
 import { useAccounts, useDashboardConfig } from "@/lib/queries";
 import { formatMoney } from "@/lib/format";
 
@@ -18,38 +19,17 @@ export function AccountsWidget() {
       <div className="divide-y">
         {rows.slice(0, 6).map((a) => {
           const debt = a.type === "credit" || a.type === "loan";
-          const Icon = debt
-            ? CreditCard
-            : a.type === "investment"
-              ? ChartNoAxesCombined
-              : a.subtype === "savings"
-                ? Wallet
-                : Landmark;
           return (
             <Link
               key={a.id}
               to={a.type === "investment" ? "/investments?account=" + a.id : "/transactions?account=" + a.id}
-              className="row group py-[10px]"
+              className="row group py-2.5"
+              title={[a.institutionName, a.mask].filter(Boolean).join(" · ")}
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={
-                    "grid size-[32px] shrink-0 place-items-center rounded-[10px] " +
-                    (debt
-                      ? "bg-[#faa96918] text-[#f2b476]"
-                      : a.type === "investment"
-                        ? "bg-violet-400/10 text-violet-300"
-                        : "bg-accent/10 text-accent")
-                  }
-                >
-                  <Icon size={16} />
-                </span>
+                <AccountIcon account={a} />
                 <div className="min-w-0">
-                  <div className="truncate text-[12.5px] font-medium group-hover:text-accent">{a.name}</div>
-                  <div className="truncate text-[11px] text-text-muted">
-                    {a.institutionName}
-                    {a.mask && " •• " + a.mask}
-                  </div>
+                  <div className="truncate text-[13.5px] font-medium group-hover:text-accent">{a.name}</div>
                 </div>
               </div>
               <span className="shrink-0 font-medium">

@@ -68,10 +68,9 @@ function Snapshot({ report: r }: { report: MonthlyReport }) {
         <div>
           <div className="text-text-secondary">Savings rate</div>
           <div className="mt-1 text-lg font-semibold tracking-tight xl:text-2xl">{rate(r.savingsRate)}</div>
-          <p className="muted mt-1">Net as % of income</p>
         </div>
       </div>
-      <p className="mt-5 border-t pt-4 text-[13px] leading-relaxed text-text-secondary">
+      <p className="mt-5 hidden border-t pt-4 text-[13px] leading-relaxed print:block">
         {r.hasData
           ? +flow.net < 0
             ? "Spending exceeded income by " + money(-Number(flow.net)) + "."
@@ -135,7 +134,7 @@ function Trend({ report: r }: { report: MonthlyReport }) {
           const summary = monthName(month) + " · " + (entry ? signed(n) : "No activity");
           return (
             <Link
-              className="group min-w-0 rounded-lg text-center hover:bg-white/5"
+              className="group min-w-0 rounded-lg text-center hover:bg-surface-hover"
               to={"/report?month=" + month}
               key={month}
               title={summary}
@@ -169,7 +168,7 @@ function Trend({ report: r }: { report: MonthlyReport }) {
           );
         })}
       </div>
-      <p className="muted mt-4">
+      <p className="muted mt-4 hidden print:block">
         {rolling.months.length
           ? money(rolling.income) +
             " of income and " +
@@ -177,7 +176,6 @@ function Trend({ report: r }: { report: MonthlyReport }) {
             " of spending across recorded months. "
           : ""}
         Gaps indicate no posted activity.
-        <span className="print:hidden"> Select a bar to review that month.</span>
       </p>
     </section>
   );
@@ -302,10 +300,10 @@ function Balances({ report: r }: { report: MonthlyReport }) {
             </Link>
           )}
           <div className="row border-t pt-2">
-            <span>Other change</span>
+            <span title="Balance change after cash flow and estimated investment gains">Other change</span>
             <span>{signed(b.otherChange)}</span>
           </div>
-          <p className="muted mt-3">
+          <p className="muted mt-3 hidden print:block">
             Other change is the difference left after cash flow and estimated investment gains. It can reflect
             loan principal, outside transfers, timing or missing records.
           </p>
@@ -325,9 +323,7 @@ function Balances({ report: r }: { report: MonthlyReport }) {
                   : p.fundingCount
                     ? "Net funding " + signed(p.netFunding) + ". "
                     : "Assumes no deposits or withdrawals. "}
-                {p.returnPercent === null
-                  ? "Check account balances and activity."
-                  : "Modified Dietz uses the timing of recorded funding."}
+                {p.returnPercent === null ? "Check account balances and activity." : ""}
               </p>
             </div>
           )}
@@ -338,8 +334,8 @@ function Balances({ report: r }: { report: MonthlyReport }) {
             </p>
           )}
           <p className="muted">
-            Only visible USD accounts with exact observations. Debt reduces account totals. Manual assets are
-            excluded. {r.end === currentDay() && "Today’s values use the latest reported balances."}
+            Visible USD accounts only. Manual assets excluded.{" "}
+            {r.end === currentDay() && "Today’s values use the latest reported balances."}
           </p>
         </div>
       </div>
@@ -475,7 +471,7 @@ export function MonthlyReportRoute() {
       <div className="heading">
         <div>
           <h1>Monthly report</h1>
-          <p className="muted mt-1">
+          <p className="muted mt-1 hidden print:block">
             {session?.user.email === "Sample data" ? "Sample data · " : ""}
             {monthName(month)}
             {r ? " · Through " + formatDate(r.end) : ""} · USD
@@ -483,7 +479,9 @@ export function MonthlyReportRoute() {
         </div>
         <div className="flex flex-wrap gap-3 print:hidden">
           <MonthPicker month={month} select={select} />
-          <Link className="btn" to={"/monthly-close?month=" + month}>Monthly close</Link>
+          <Link className="btn" to={"/monthly-close?month=" + month}>
+            Monthly close
+          </Link>
           <button className="btn" disabled={!r || !!error} onClick={() => window.print()}>
             <Printer size={15} />
             Print or save PDF
@@ -505,7 +503,7 @@ export function MonthlyReportRoute() {
             <h2 className="hidden print:block">Fin · {monthName(month)} · Account review</h2>
             <Balances report={r} />
             <Review report={r} />
-            <p className="muted">
+            <p className="muted hidden print:block">
               Fin · Based on recorded balances and posted USD transactions. Review statement dates, prices and
               any missing history before relying on the totals. Printed copies contain private financial
               information.

@@ -27,17 +27,12 @@ export function GoalsRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Goals</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">
-            Savings targets and debt payoff, tracked over time.
-          </p>
-        </div>
+      <div className="heading">
+        <h1>Goals</h1>
         <button
           type="button"
           onClick={() => setDialogOpen({ key: "new" })}
-          className="whitespace-nowrap rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover"
+          className="primary"
         >
           + Add goal
         </button>
@@ -94,13 +89,13 @@ function GoalCard({
   const complete = (goal.progressPercent ?? 0) >= 100;
 
   return (
-    <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
+    <div className="panel p-5">
       <div className="mb-1 flex items-start justify-between gap-2">
         <div>
-          <div className="text-[14px] font-semibold text-text-primary">{goal.name}</div>
+          <div className="text-base font-semibold text-text-primary">{goal.name}</div>
           <div className="mt-0.5 text-[11.5px] text-text-muted">
             {GOAL_KIND_LABELS[goal.kind]}
-            {goal.linkedAccountName ? ` · linked to ${goal.linkedAccountName}` : ""}
+            {goal.linkedAccountName ? ` · ${goal.linkedAccountName}` : ""}
           </div>
         </div>
         <div className="flex shrink-0 gap-2.5">
@@ -129,7 +124,7 @@ function GoalCard({
           of {formatMoney(goal.targetAmount, goal.currency)}
         </span>
       </div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/5">
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-track">
         <div
           className={`h-full rounded-full ${complete ? "bg-success" : "bg-accent"}`}
           style={{ width: `${pct}%` }}
@@ -145,9 +140,8 @@ function GoalCard({
       </div>
 
       {goal.monthlyPace && (
-        <p className="mt-3 text-[12px] text-text-secondary-strong">
-          {formatMoney(goal.monthlyPace, goal.currency)} per month starting this month, before interest or
-          returns.
+        <p className="mt-3 text-[13px] font-medium text-accent">
+          {formatMoney(goal.monthlyPace, goal.currency)} per month
         </p>
       )}
       {goal.notes && <p className="muted mt-2 whitespace-pre-wrap break-words">{goal.notes}</p>}
@@ -158,7 +152,7 @@ function GoalCard({
             <button
               type="button"
               onClick={onCancelDelete}
-              className="rounded-[7px] bg-white/[0.06] px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
+              className="rounded-[7px] bg-track px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
             >
               Cancel
             </button>
@@ -241,7 +235,7 @@ function GoalDialog({ goal, onClose }: { goal?: GoalDto; onClose: () => void }) 
           />
         </FormField>
 
-        <div className="flex rounded-[10px] border border-border-subtle bg-white/[0.02] p-1">
+        <div className="flex rounded-[10px] border border-border-subtle bg-track p-1">
           {(["savings", "debt_payoff"] as const).map((k) => (
             <button
               key={k}

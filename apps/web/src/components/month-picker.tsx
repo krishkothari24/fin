@@ -1,18 +1,23 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { currentMonth, monthName, shiftMonth } from "@/lib/format";
+
 export function MonthPicker({ month, select }: { month: string; select: (month: string) => void }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="inline-flex max-w-full items-center rounded-[10px] border border-control bg-surface p-0.5">
       <button
         aria-label="Previous month"
-        className="rounded-md border p-1.5 hover:bg-white/5"
+        className="grid size-8 place-items-center rounded-lg hover:bg-surface-hover"
         disabled={month <= "1900-01"}
         onClick={() => select(shiftMonth(month, -1))}
       >
-        <ChevronLeft size={14} />
+        <ChevronLeft size={16} />
       </button>
-      <label className="relative min-w-[126px] rounded-md py-1 text-center text-[15px] font-semibold hover:bg-white/5 focus-within:ring">
-        {monthName(month)}
+      <label className="relative flex min-h-8 min-w-[132px] max-[375px]:min-w-[82px] items-center justify-center gap-2 rounded-lg px-1.5 text-[13px] font-medium hover:bg-surface-hover focus-within:ring-2 focus-within:ring-accent">
+        <CalendarDays size={15} className="max-[375px]:hidden" />
+        <span className="max-[375px]:hidden">{monthName(month)}</span>
+        <span className="min-[375px]:hidden">
+          {monthName(month, true)} {month.slice(0, 4)}
+        </span>
         <input
           aria-label="Select month"
           type="month"
@@ -32,11 +37,11 @@ export function MonthPicker({ month, select }: { month: string; select: (month: 
       </label>
       <button
         aria-label="Next month"
-        className="rounded-md border p-1.5 hover:bg-white/5"
+        className="grid size-8 place-items-center rounded-lg enabled:hover:bg-surface-hover"
         disabled={month >= currentMonth()}
         onClick={() => select(shiftMonth(month, 1))}
       >
-        <ChevronRight size={14} />
+        <ChevronRight size={16} />
       </button>
     </div>
   );

@@ -1,3 +1,5 @@
+import { Pencil, Trash2, Plus } from "lucide-react";
+import { CategoryIcon } from "@/components/category-icon";
 import { Link } from "react-router";
 import { MonthPicker } from "@/components/month-picker";
 import { useMonth } from "@/hooks/use-month";
@@ -41,26 +43,20 @@ export function BudgetsRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Budgets</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">
-            Net spending for {month}. Limits apply to every month.
-          </p>
+      <header className="heading">
+        <h1>Budgets</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthPicker month={month} select={select} />
+          <button
+            type="button"
+            disabled={availableCategories.length === 0}
+            onClick={() => setDialogCategory(null)}
+            className="primary"
+          >
+            <Plus size={16} /> Set a budget
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={availableCategories.length === 0}
-          onClick={() => setDialogCategory(null)}
-          className="whitespace-nowrap rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover disabled:opacity-60"
-        >
-          + Set a budget
-        </button>
-      </div>
-
-      <div className="mb-5">
-        <MonthPicker month={month} select={select} />
-      </div>
+      </header>
       {isLoading || !data ? (
         <div className="h-[300px] animate-pulse rounded-[14px] bg-surface" />
       ) : budgets.length === 0 ? (
@@ -68,8 +64,8 @@ export function BudgetsRoute() {
           <p className="text-[13px] text-text-faint">No budgets set yet.</p>
         </div>
       ) : (
-        <div className="rounded-[14px] border border-border-subtle bg-surface px-6 py-6">
-          <div className="flex flex-col gap-5">
+        <div className="panel px-4 py-5 sm:px-6">
+          <div className="divide-y [&>*+*]:pt-4 [&>*:not(:last-child)]:pb-4">
             {budgets.map((b) => (
               <BudgetRow
                 key={b.category}
@@ -132,40 +128,43 @@ function BudgetRow({
 
   return (
     <div>
-      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
-        <Link className="text-link" to={report}>
-          {categoryLabel(budget.category)} →
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <Link className="inline-flex items-center gap-2.5 font-medium hover:text-accent" to={report}>
+          <CategoryIcon category={budget.category} /> {categoryLabel(budget.category)}
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="tabular-nums text-text-muted">
-            <span className={`font-semibold ${over ? "text-danger" : "text-text-primary"}`}>
-              {formatMoney(budget.spent, budget.currency)}
-            </span>{" "}
-            / {formatMoney(budget.monthlyLimit, budget.currency)}
-          </span>
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
+            className="icon-btn"
             onClick={onEdit}
-            className="text-[12px] font-semibold text-text-muted hover:text-text-primary"
+            title="Edit budget"
+            aria-label={"Edit " + categoryLabel(budget.category) + " budget"}
           >
-            Edit
+            <Pencil size={15} />
           </button>
           <button
             type="button"
+            className="icon-btn hover:text-danger"
             onClick={onConfirmDelete}
-            className="text-[12px] font-semibold text-text-muted hover:text-danger"
+            title="Delete budget"
+            aria-label={"Delete " + categoryLabel(budget.category) + " budget"}
           >
-            Delete
+            <Trash2 size={15} />
           </button>
         </div>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-white/5">
+      <div className="h-2 overflow-hidden rounded-full bg-track">
         <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
-
-      <p className={over ? "mt-1 text-xs text-danger" : "muted mt-1"}>
-        {formatMoney(Math.abs(Number(budget.remaining)), budget.currency)} {over ? "over limit" : "remaining"}
-      </p>
+      <div className="row mt-2 flex-wrap gap-1 text-[13px]">
+        <span>
+          <b className="font-semibold">{formatMoney(budget.spent, budget.currency)}</b> /{" "}
+          {formatMoney(budget.monthlyLimit, budget.currency)}
+        </span>
+        <span className={over ? "text-danger" : "text-text-secondary"}>
+          {formatMoney(Math.abs(Number(budget.remaining)), budget.currency)} {over ? "over limit" : "left"}
+        </span>
+      </div>
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-danger/20 bg-danger/[0.08] px-3.5 py-2.5">
           <div className="text-[12.5px] text-danger">Remove this budget?</div>
@@ -173,7 +172,7 @@ function BudgetRow({
             <button
               type="button"
               onClick={onCancelDelete}
-              className="rounded-[7px] bg-white/[0.06] px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
+              className="rounded-[7px] bg-track px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
             >
               Cancel
             </button>

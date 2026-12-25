@@ -20,7 +20,7 @@ export function AdvisorReviewStrip() {
     );
   if (!review.data?.findings.length) return null;
   const { findings, date } = review.data;
-  const feature = findings.find((f) => f.kind === "spike" || f.kind === "recurring") ?? findings[0];
+
   return (
     <details className="panel group mb-5 overflow-hidden">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
@@ -28,10 +28,7 @@ export function AdvisorReviewStrip() {
           <Sparkles size={15} className="text-accent" />
           Financial review
         </span>
-        <span className="muted min-w-0 flex-1 truncate">
-          {feature.title} · {feature.value}
-        </span>
-        <span className="text-link">
+        <span className="text-link ml-auto">
           {findings.length} checks
           <ChevronDown size={14} className="group-open:rotate-180" />
         </span>

@@ -123,7 +123,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   }
   return (
     <section
-      className="panel mx-auto flex min-h-[460px] max-w-[850px] flex-col"
+      className="panel mx-auto flex min-h-[460px] max-w-[850px] flex-col max-lg:max-h-[calc(100dvh-210px)]"
       style={{ height: portfolio ? "calc(100dvh - 225px)" : "calc(100dvh - 165px)" }}
     >
       {editing && (
@@ -133,20 +133,14 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
         />
       )}
       <div className="row flex-wrap border-b px-4 py-3 sm:px-5 sm:py-4">
-        <span className="inline-flex items-center gap-2 font-semibold">
-          <Sparkles size={16} className="text-accent" />
-          {portfolio ? "Portfolio assistant" : "Finance assistant"}
-        </span>
-        <div className="flex flex-wrap gap-4">
-          <button className="text-link" onClick={() => setEditing({})}>
-            <SlidersHorizontal size={14} />
-            Memory
-          </button>
-          <button className="text-link" disabled={busy || !turns.length} onClick={() => setTurns([])}>
-            <RotateCcw size={13} />
-            New chat
-          </button>
-        </div>
+        <button className="text-link" onClick={() => setEditing({})}>
+          <SlidersHorizontal size={14} />
+          Memory
+        </button>
+        <button className="text-link" disabled={busy || !turns.length} onClick={() => setTurns([])}>
+          <RotateCcw size={13} />
+          New chat
+        </button>
       </div>
       <div
         ref={log}
@@ -159,9 +153,6 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             <div className="mx-auto grid size-12 place-items-center rounded-2xl border border-accent/25 bg-accent/10 text-accent">
               <Sparkles />
             </div>
-            <h2 className="text-center text-xl">
-              {portfolio ? "What would you like to explore?" : "What would you like to know?"}
-            </h2>
             {!!saved.length && (
               <div className="mb-5 space-y-2">
                 <div className="muted">Pinned in this workspace</div>
@@ -181,7 +172,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             <div className="grid gap-2 sm:grid-cols-2">
               {prompts[scope].map((t) => (
                 <button
-                  className="row rounded-xl border bg-white/2 p-3 text-left hover:border-accent/50"
+                  className="row rounded-xl border bg-track p-3 text-left hover:border-accent/50"
                   key={t}
                   onClick={() => ask(t)}
                 >
@@ -313,10 +304,8 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
           </button>
         </form>
         <p className="mt-2 text-center text-[11px] text-text-muted">
-          {portfolio
-            ? "Planning estimates only. Verify tax lots with your broker."
-            : "Fin can read your records. It can’t move money or place trades."}{" "}
-          Fin saves only pinned questions.
+          {portfolio ? "Planning estimates only. Verify tax lots with your broker." : "Read-only."} Fin saves
+          only pinned questions.
         </p>
       </div>
     </section>

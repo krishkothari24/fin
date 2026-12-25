@@ -53,9 +53,6 @@ function History({
   return (
     <section className="panel p-4 sm:p-5">
       <h2>Monthly returns</h2>
-      <p className="muted mt-1">
-        Up to 12 months through {formatDate(selected.end)}. Choose a month to see its records.
-      </p>
       {rows.length === 0 ? (
         <p className="muted mt-5">Add month-end balances to see the trend.</p>
       ) : (
@@ -74,7 +71,7 @@ function History({
             return (
               <button
                 key={r.start}
-                className="grid w-full grid-cols-[76px_1fr_auto] items-center gap-2 border-t py-2.5 text-left text-xs hover:bg-white/5 aria-pressed:text-accent sm:text-[13px]"
+                className="grid w-full grid-cols-[76px_1fr_auto] items-center gap-2 border-t py-2.5 text-left text-xs hover:bg-surface-hover aria-pressed:text-accent sm:text-[13px]"
                 aria-pressed={r.start === selected.start && r.end === selected.end}
                 onClick={() => onPick(r.start, r.end)}
               >
@@ -102,9 +99,6 @@ function History({
           })}
         </div>
       )}
-      <p className="muted mt-3">
-        A dash means the account history or capital base is insufficient for an estimate.
-      </p>
     </section>
   );
 }
@@ -143,9 +137,7 @@ function Records({ data: r }: { data: InvestmentPerformance }) {
       <section className="panel p-4 sm:p-5">
         <h2>Cash movements</h2>
         <p className="muted mt-1">
-          {r.movements.length === 0
-            ? "No external funding recorded for this period."
-            : "Deposits, withdrawals and activity requiring review."}{" "}
+          {r.movements.length === 0 ? "No external funding recorded for this period." : ""}{" "}
           {r.fundingCount + r.unknownCount > r.movements.length
             ? "Showing the latest 100. All movements count toward the totals."
             : ""}
@@ -296,7 +288,7 @@ export function Returns({ review }: { review: PortfolioReview }) {
             {error.message}
           </p>
         ) : isPending ? (
-          <div className="mt-5 h-32 animate-pulse rounded-xl bg-white/5" />
+          <div className="mt-5 h-32 animate-pulse rounded-xl bg-track" />
         ) : !r.accounts.length ? (
           <p className="mt-4">
             This calculation needs a visible USD brokerage or retirement account.{" "}

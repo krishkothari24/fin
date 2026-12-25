@@ -106,18 +106,11 @@ export function CashForecastRoute() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[23px] font-bold tracking-tight">
-            30-day cash forecast
-          </h1>
-          <p className="mt-1 text-[13px] text-text-muted">
-            See how upcoming payments and paydays affect checking.
-          </p>
-        </div>
+      <header className="heading">
+        <h1>30-day cash forecast</h1>
         {!!selected && (
           <label className="grid w-full max-w-sm gap-1.5 text-[12px] font-medium text-text-muted sm:w-auto">
-            Checking account
+            <span className="sr-only">Checking account</span>
             <select
               className="input min-w-0 text-text-primary"
               value={selected.id}
@@ -293,7 +286,7 @@ function Forecast({
             </span>
             {transfer && (
               <span className="flex items-center gap-1.5">
-                <span className="dot bg-accent" />
+                <span className="dot bg-[#4f73ce]" />
                 With transfer
               </span>
             )}
@@ -305,11 +298,11 @@ function Forecast({
               data={series}
               margin={{ top: 8, right: 10, bottom: 0, left: 0 }}
             >
-              <CartesianGrid vertical={false} stroke="#303749" />
+              <CartesianGrid vertical={false} stroke="var(--color-border-subtle)" />
               <XAxis
                 dataKey="date"
                 ticks={[0, 7, 14, 21, 29].map((index) => days[index].date)}
-                tick={{ fill: "#949eb2", fontSize: 11 }}
+                tick={{ fill: "var(--color-text-muted)", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(value) =>
@@ -318,7 +311,7 @@ function Forecast({
               />
               <YAxis
                 width={52}
-                tick={{ fill: "#949eb2", fontSize: 11 }}
+                tick={{ fill: "var(--color-text-muted)", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
                 domain={["auto", "auto"]}
@@ -338,8 +331,8 @@ function Forecast({
                 labelFormatter={(value) => formatDate(String(value))}
                 formatter={(value) => money(Number(value))}
                 contentStyle={{
-                  background: "#141923",
-                  border: "1px solid #323a4c",
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-border-subtle)",
                   borderRadius: 10,
                 }}
               />
@@ -347,7 +340,7 @@ function Forecast({
                 name="Without transfer"
                 dataKey="baseline"
                 type="stepAfter"
-                stroke="#34d399"
+                stroke="#128664"
                 strokeWidth={2.2}
                 dot={false}
                 isAnimationActive={false}
@@ -357,7 +350,7 @@ function Forecast({
                   name="With transfer"
                   dataKey="scenario"
                   type="stepAfter"
-                  stroke="#83a5ff"
+                  stroke="#4f73ce"
                   strokeWidth={2.2}
                   dot={false}
                   isAnimationActive={false}
@@ -367,8 +360,7 @@ function Forecast({
           </ResponsiveContainer>
         </div>
         <p className="text-[12px] text-text-muted">
-          End-of-day estimates use scheduled USD activity. Everyday spending and
-          unrecorded payments can change the result.
+          Estimates exclude unscheduled spending.
         </p>
       </section>
       <section
@@ -378,9 +370,7 @@ function Forecast({
         <div className="space-y-1 px-4 py-3 sm:px-5">
           <h2 className="text-sm font-semibold">Card and loan payments</h2>
           <p className="text-[12px] text-text-muted">
-            Include bills you pay from this checking account. Purchases and
-            subscriptions charged to a credit card flow through its card
-            payment.
+            Select bills paid from this account.
           </p>
         </div>
         {inputs.optionalBills.length ? (

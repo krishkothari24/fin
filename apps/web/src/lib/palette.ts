@@ -1,1 +1,1 @@
-export const palette = ["#7196ff", "#5dd3b2", "#ac94f8", "#f6b570", "#ec8199", "#6fc8ef", "#71849f"];
+export const palette = ["#0c9983", "#6893ee", "#a180dd", "#e6a443", "#e66f86", "#4caecb", "#6c8d93"];

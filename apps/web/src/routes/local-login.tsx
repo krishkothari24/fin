@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
-import { LockKeyhole } from "lucide-react";
 import { enter, fetchLocalStatus } from "@/lib/local";
 import { useAuth } from "@/hooks/use-auth";
 import { useTrialSync } from "@/hooks/use-trial-sync";
@@ -57,7 +56,7 @@ export function LocalLogin() {
           void login("personal");
         }}
       >
-        <LockKeyhole className="text-accent" size={26} />
+        <img src="/favicon.svg" alt="Fin" width={40} height={40} />
         <div>
           <h1>
             {trial ? "Unlock your Plaid trial" : initialized ? "Unlock Fin" : "Set up your private workspace"}
@@ -67,17 +66,17 @@ export function LocalLogin() {
               {trial
                 ? "Production · US investment, credit card and bank accounts"
                 : mode === "sandbox"
-                  ? "Plaid Sandbox uses your local password and separate test records."
+                  ? "Plaid Sandbox · Test records only"
                   : "Plaid connections are enabled for your personal workspace."}
             </p>
           )}
-          <p className="mt-2 text-sm text-text-secondary">
-            {trial
-              ? "Use the temporary code from Terminal. Press Return there for a new code. Never enter a vault passphrase, Plaid key or bank password here."
-              : initialized
-                ? "Enter your local password to see your accounts."
-                : "Your data stays in a separate database profile on this device. Keep your password safe. There’s no email reset."}
-          </p>
+          {(trial || !initialized) && (
+            <p className="mt-2 text-sm text-text-secondary">
+              {trial
+                ? "Use the temporary code from Terminal. Press Return there for a new code. Never enter a vault passphrase, Plaid key or bank password here."
+                : "Your workspace is stored on this device. Keep your password safe. There’s no email reset."}
+            </p>
+          )}
           {trial && (
             <p className="mt-2 text-sm text-text-secondary">
               After a lock, sign back in within 5 minutes. Otherwise Fin stops and tries to eject the vault.

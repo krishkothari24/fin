@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import {
-  CalendarDays,
   ChevronRight,
   ReceiptText,
   Repeat,
@@ -14,7 +13,6 @@ import { api } from "@/lib/api";
 import {
   formatDate,
   formatMoney,
-  frequencyName,
   initials,
   monthName,
 } from "@/lib/format";
@@ -58,9 +56,7 @@ function PaymentRows({
                 {item.name}
               </span>
               <span className="block truncate text-[11.5px] text-text-muted">
-                {item.accountName}
-                {item.frequency !== "UNKNOWN" &&
-                  ` · ${frequencyName[item.frequency]}`}
+                {item.accountName !== item.name && item.accountName}
                 {item.correction?.hidden
                   ? " · Hidden"
                   : !item.active
@@ -127,7 +123,7 @@ function PaymentGroup({
             {label}
           </h2>
           <span className="text-[12px] text-text-muted">
-            Left in {monthName(data.today.slice(0, 7), true)}
+            Est. left in {monthName(data.today.slice(0, 7), true)}
           </span>
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">
@@ -172,15 +168,8 @@ export function RecurringRoute() {
 
   return (
     <div className="mx-auto max-w-6xl animate-[fadeIn_0.15s_ease]">
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[23px] font-bold tracking-tight">
-            Bills &amp; subscriptions
-          </h1>
-          <p className="mt-1 text-[13px] text-text-muted">
-            Open a payment to see past charges or correct its schedule.
-          </p>
-        </div>
+      <header className="heading">
+        <h1>Bills &amp; subscriptions</h1>
         <Link to="/cash-forecast" className="btn">
           30-day cash forecast
         </Link>
@@ -210,11 +199,6 @@ export function RecurringRoute() {
               onSelect={setSelected}
             />
           </div>
-          <p className="flex gap-2 text-[12px] text-text-muted">
-            <CalendarDays size={15} className="mt-0.5 shrink-0" aria-hidden />
-            Totals use dated USD estimates through month-end. Credit card and
-            loan bills use reported minimums when available.
-          </p>
           {unclassified.length > 0 && (
             <section
               className="panel overflow-hidden p-0"

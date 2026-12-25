@@ -532,11 +532,11 @@ export interface DashboardConfig {
 
 export const DEFAULT_DASHBOARD_CONFIG: DashboardConfig = {
   widgets: [
-    { id: "net_worth", enabled: true, order: 0 },
-    { id: "accounts", enabled: true, order: 1 },
-    { id: "spending_by_category", enabled: true, order: 2 },
+    { id: "cash_flow", enabled: true, order: 0 },
+    { id: "net_worth", enabled: true, order: 1 },
+    { id: "accounts", enabled: true, order: 2 },
     { id: "recent_transactions", enabled: true, order: 3 },
-    { id: "cash_flow", enabled: true, order: 4 },
+    { id: "spending_by_category", enabled: false, order: 4 },
     { id: "holdings", enabled: false, order: 5 },
     { id: "liabilities", enabled: false, order: 6 },
     { id: "recurring", enabled: false, order: 7 },
@@ -558,6 +558,8 @@ export interface MonthReview {
   previous: CashFlowPointDto;
   categories: Array<CategorySpendDto & { previous: string }>;
   merchants: Array<{ name: string; amount: string; count: number }>;
+  /** Only the interactive review needs every source and merchant, including net credits. */
+  flows?: Array<{ kind: "income" | "expense"; name: string; amount: string }>;
   savingsRate: number | null;
   hasData: boolean;
   hasPrevious: boolean;

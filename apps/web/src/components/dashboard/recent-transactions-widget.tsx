@@ -1,3 +1,4 @@
+import { CategoryIcon } from "@/components/category-icon";
 import { Link } from "react-router";
 import { useRecentTransactions } from "@/lib/queries";
 import { formatDate, signedTransactionAmount } from "@/lib/format";
@@ -10,8 +11,8 @@ export function RecentTransactionsWidget() {
   return (
     <WidgetCard>
       <div className="mb-2.5 flex items-center justify-between">
-        <WidgetEyebrow>Recent Transactions</WidgetEyebrow>
-        <Link to="/transactions" className="text-[12px] font-semibold text-accent hover:text-accent-hover">
+        <WidgetEyebrow>Recent transactions</WidgetEyebrow>
+        <Link to="/transactions" className="text-link">
           View all
         </Link>
       </div>
@@ -27,11 +28,12 @@ export function RecentTransactionsWidget() {
               <Link
                 to={"/transactions?id=" + tx.id}
                 key={tx.id}
-                className="flex items-center justify-between gap-3 border-b border-white/[0.04] py-2 last:border-b-0"
+                className="flex items-center justify-between gap-3 border-b py-2.5 last:border-b-0 hover:text-accent"
               >
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-text-primary">{tx.name}</div>
-                  <div className="text-[11px] text-text-faint">
+                <CategoryIcon category={tx.category.primary ?? "UNCATEGORIZED"} />
+                <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-2">
+                  <div className="truncate font-medium">{tx.name}</div>
+                  <div className="text-xs text-text-secondary sm:mr-4 sm:shrink-0">
                     {formatDate(tx.date)}
                     {tx.pending && (
                       <>
@@ -42,7 +44,7 @@ export function RecentTransactionsWidget() {
                   </div>
                 </div>
                 <div
-                  className={`tabular-nums shrink-0 text-[13px] font-semibold ${Number(tx.amount) < 0 ? color : "text-text-primary"}`}
+                  className={`shrink-0 text-right font-semibold sm:min-w-24 ${Number(tx.amount) < 0 ? color : "text-text-primary"}`}
                 >
                   {text}
                 </div>

@@ -158,12 +158,12 @@ export function HistoryCoveragePanel({
   const byId = new Map(accounts.map((a) => [a.id, a]));
 
   return (
-    <section className="panel mb-5 scroll-mt-20 px-4 sm:px-5" aria-label="Data completeness">
-      <div className="row flex-wrap py-4">
-        <div>
-          <h2>Data completeness</h2>
-          <p className="muted">Account history for the last 24 months</p>
-        </div>
+    <section
+      className={open ? "panel mb-4 scroll-mt-20 px-4 sm:px-5" : "mb-4"}
+      aria-label="Data completeness"
+    >
+      <div className={cn("row flex-wrap", open && "py-4")}>
+        {open && <h2>Account history</h2>}
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
           <TransferReviewButton />
           <button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>

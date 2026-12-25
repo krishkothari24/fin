@@ -20,11 +20,11 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
     <section className="panel flex h-full flex-col px-4 py-5 sm:px-6">
       <div className="row flex-wrap">
         {expanded ? (
-          <span className="text-text-secondary-strong">Current net worth · USD</span>
+          <span className="text-text-secondary-strong">Current net worth</span>
         ) : (
           <Link
             to="/net-worth"
-            className="flex items-center gap-1 font-medium text-text-secondary-strong hover:text-white"
+            className="flex items-center gap-1 text-base font-semibold tracking-tight hover:text-accent"
           >
             Net worth
             <ChevronRight size={14} />
@@ -38,7 +38,7 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
           ))}
         </div>
       </div>
-      <div className="mt-1 text-[clamp(28px,3vw,38px)] font-semibold tracking-[-.045em]">
+      <div className="mt-1 text-[clamp(26px,2.2vw,32px)] font-semibold tracking-[-.045em]">
         {data ? money(data.netWorth) : isError ? "Unavailable" : "—"}
       </div>
       {delta !== null && (
@@ -52,26 +52,21 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
               ? " (" + ((100 * Math.abs(delta)) / points[0].amount).toFixed(1) + "%)"
               : ""}
           </span>
-          <span className="text-text-muted">
-            in account balances since {formatDate(new Date(points[0].day).toISOString().slice(0, 10))}
-          </span>
         </div>
       )}
       <div className="mt-5 min-h-[185px] flex-1">
         {points.length < 2 ? (
-          <div className="grid min-h-44 place-items-center text-text-muted">
-            History appears after two balance snapshots. You can import past balances from a CSV file.
-          </div>
+          <div className="grid min-h-44 place-items-center text-text-muted">No balance history yet.</div>
         ) : (
           <ResponsiveContainer width="100%" height="100%" minHeight={185}>
             <AreaChart data={points} margin={{ top: 8, bottom: 0, right: 8, left: 0 }}>
               <defs>
                 <linearGradient id="balanceFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#5483ff" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="#5483ff" stopOpacity={0.01} />
+                  <stop offset="0%" stopColor="#13a692" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="#13a692" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
-              <CartesianGrid vertical={false} stroke="#ffffff10" strokeDasharray="3 4" />
+              <CartesianGrid vertical={false} stroke="var(--color-border-subtle)" strokeDasharray="3 4" />
               <XAxis
                 dataKey="day"
                 type="number"
@@ -80,7 +75,7 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
                 axisLine={false}
                 tickLine={false}
                 tickMargin={10}
-                tick={{ fontSize: 11, fill: "#949eb2" }}
+                tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
                 tickFormatter={(v) =>
                   new Date(v).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
                 }
@@ -89,7 +84,7 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
                 width={50}
                 tickLine={false}
                 axisLine={false}
-                tick={{ fontSize: 11, fill: "#949eb2" }}
+                tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
                 domain={["auto", "auto"]}
                 tickFormatter={(v) =>
                   "$" + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "k" : v)
@@ -98,12 +93,16 @@ export function NetWorthWidget({ expanded = false }: { expanded?: boolean } = {}
               <Tooltip
                 labelFormatter={(v) => formatDate(new Date(Number(v)).toISOString().slice(0, 10))}
                 formatter={(v) => [money(Number(v)), "Accounts"]}
-                contentStyle={{ background: "#141923", border: "1px solid #323a4c", borderRadius: 10 }}
+                contentStyle={{
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-control)",
+                  borderRadius: 10,
+                }}
               />
               <Area
                 type="monotone"
                 dataKey="amount"
-                stroke="#6897ff"
+                stroke="#109681"
                 fill="url(#balanceFill)"
                 strokeWidth={2.4}
                 isAnimationActive={false}

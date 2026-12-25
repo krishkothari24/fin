@@ -1,11 +1,11 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { ContributionScenario } from "@fin/shared";
 import { useQueryClient, type Query } from "@tanstack/react-query";
-import { Navigate, Outlet, useLocation, Link } from "react-router";
+import { Navigate, Outlet, useLocation, Link, NavLink } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Menu, X, LockKeyhole, Sparkles } from "lucide-react";
+import { ArrowLeftRight, Ellipsis, House, Landmark, Sparkles, Waypoints, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { Sidebar, Brand } from "@/components/layout/sidebar";
+import { Sidebar, Brand, ProfileControl, AlertsLink } from "@/components/layout/sidebar";
 import { StatusBanner } from "@/components/layout/status-banner";
 import { LocalLinkProvider } from "@/providers/local-link-provider";
 import { isLocal } from "@/lib/local";
@@ -46,50 +46,28 @@ export function AppShell() {
 }
 function Workspace() {
   const { pathname, search } = useLocation();
-  const [open, setOpen] = useState(false);
+
   const [scenario, setScenario] = useState<ContributionScenario>({ contribution: "0", skipSymbols: [] });
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   return (
     <div className="workspace flex h-dvh overflow-hidden">
       <div className="hidden lg:block">
         <Sidebar />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between border-b bg-bg-sidebar px-4 py-2.5 lg:hidden">
-          <Dialog.Root open={open} onOpenChange={setOpen}>
-            <Dialog.Trigger aria-label="Open navigation" className="p-2">
-              <Menu size={20} />
-            </Dialog.Trigger>
-            <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
-              <Dialog.Content
-                aria-describedby={undefined}
-                className="fixed inset-y-0 left-0 z-50 outline-none"
-              >
-                <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-                <Sidebar onNavigate={() => setOpen(false)} />
-                <Dialog.Close
-                  className="absolute top-5 -right-10 rounded-full bg-surface p-2"
-                  aria-label="Close navigation"
-                >
-                  <X size={16} />
-                </Dialog.Close>
-              </Dialog.Content>
-            </Dialog.Portal>
-          </Dialog.Root>
+        <div className="row border-b bg-bg-sidebar px-4 py-1.5 lg:hidden">
           <Brand />
           <div className="flex items-center">
-            <Link to="/ask" className="p-2 text-accent" aria-label="Ask Fin">
-              <Sparkles size={17} />
+            <Link to="/ask" className="icon-btn" aria-label="Ask Fin">
+              <Sparkles size={18} />
             </Link>
-            <button aria-label={isLocal ? "Lock workspace" : "Sign out"} onClick={signOut} className="p-2">
-              <LockKeyhole size={17} />
-            </button>
+            <AlertsLink />
+            <ProfileControl mobile />
           </div>
         </div>
         {session?.user.localPlaid === "sandbox" && (
           <div className="border-b border-alert/30 bg-alert/10 px-5 py-2 text-xs text-alert">
-            Plaid Sandbox · Test records only. Your personal finances are separate.
+            Plaid Sandbox · Test records only
           </div>
         )}
         {session?.user.localTrial && (
@@ -104,11 +82,56 @@ function Workspace() {
           key={pathname === "/transactions" ? pathname + search : pathname}
           className="min-w-0 flex-1 overflow-y-auto"
         >
-          <div className="mx-auto max-w-[1510px] px-4 py-5 sm:px-7 sm:py-7 xl:px-10">
+          <div className="mx-auto max-w-[1510px] px-3.5 py-3.5 sm:px-6 sm:py-7 xl:px-9 2xl:px-10">
             <Outlet context={{ scenario, setScenario }} />
           </div>
         </main>
+        <MobileNavigation />
       </div>
     </div>
+  );
+}
+
+const mobileLinks = [
+  ["Home", "/", House],
+  ["Accounts", "/accounts", Landmark],
+  ["Activity", "/transactions", ArrowLeftRight],
+  ["Cash flow", "/cash-flow", Waypoints],
+] as const;
+
+function MobileNavigation() {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  return (
+    <nav aria-label="Quick navigation" className="mobile-bar print:hidden">
+      {mobileLinks.map(([title, to, Icon]) => (
+        <NavLink key={to} to={to} end>
+          <Icon size={20} strokeWidth={1.8} />
+          {title}
+        </NavLink>
+      ))}
+      <Dialog.Root open={open} onOpenChange={setOpen}>
+        <Dialog.Trigger
+          aria-label="Open navigation"
+          data-current={!mobileLinks.some(([, to]) => to === pathname)}
+        >
+          <Ellipsis size={20} />
+          More
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[#122629]/35" />
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 outline-none">
+            <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+            <Sidebar onNavigate={() => setOpen(false)} />
+            <Dialog.Close
+              className="absolute top-5 -right-12 rounded-full bg-surface p-2.5"
+              aria-label="Close navigation"
+            >
+              <X size={18} />
+            </Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </nav>
   );
 }

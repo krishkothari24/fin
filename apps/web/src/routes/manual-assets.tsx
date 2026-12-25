@@ -37,25 +37,20 @@ export function ManualAssetsRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Assets & Liabilities</h1>
-          <p className="mt-[3px] text-[13px] text-text-muted">
-            Off-platform net worth — real estate, vehicles, cash, crypto, and manual debts.
-          </p>
-        </div>
+      <div className="heading">
+        <h1>Manual assets</h1>
         <div className="flex shrink-0 gap-2.5">
           <button
             type="button"
             onClick={() => setDialog({ key: "new-asset", kind: "asset" })}
-            className="whitespace-nowrap rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover"
+            className="primary"
           >
             + Add asset
           </button>
           <button
             type="button"
             onClick={() => setDialog({ key: "new-liability", kind: "liability" })}
-            className="whitespace-nowrap rounded-lg bg-white/[0.06] px-4 py-2.5 text-[13px] font-semibold text-text-primary hover:bg-white/10"
+            className="btn"
           >
             + Add liability
           </button>
@@ -67,19 +62,19 @@ export function ManualAssetsRoute() {
       ) : (
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+            <div className="panel p-5">
+              <div className="text-[13px] font-medium text-text-secondary-strong">
                 Manual assets
               </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-success">
+              <div className="tabular-nums mt-1.5 text-[26px] font-semibold tracking-tight text-success">
                 {formatMoney(data.totals.assetsValue, currency)}
               </div>
             </div>
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+            <div className="panel p-5">
+              <div className="text-[13px] font-medium text-text-secondary-strong">
                 Manual liabilities
               </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-danger">
+              <div className="tabular-nums mt-1.5 text-[26px] font-semibold tracking-tight text-danger">
                 {formatMoney(data.totals.liabilitiesValue, currency)}
               </div>
             </div>
@@ -145,7 +140,7 @@ function Section({
 }) {
   return (
     <div>
-      <h2 className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+      <h2 className="mb-2.5">
         {title}
       </h2>
       {items.length === 0 ? (
@@ -160,7 +155,7 @@ function Section({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[13.5px] font-medium text-text-primary">{item.name}</span>
-                    <span className="rounded-[5px] bg-white/5 px-1.5 py-0.5 text-[10px] text-text-faint">
+                    <span className="rounded-[5px] bg-track px-1.5 py-0.5 text-[10px] text-text-faint">
                       {CATEGORY_LABELS[item.category]}
                     </span>
                   </div>
@@ -199,7 +194,7 @@ function Section({
                     <button
                       type="button"
                       onClick={onCancelDelete}
-                      className="rounded-[7px] bg-white/[0.06] px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
+                      className="rounded-[7px] bg-track px-3 py-1.5 text-[12px] font-semibold text-text-secondary-strong"
                     >
                       Cancel
                     </button>
@@ -297,7 +292,7 @@ function ManualAssetDialog({
       description="Off-platform items aren't synced from Plaid — update the value yourself when it changes."
     >
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-        <div className="flex rounded-[10px] border border-border-subtle bg-white/[0.02] p-1">
+        <div className="flex rounded-[10px] border border-border-subtle bg-track p-1">
           {(["asset", "liability"] as const).map((k) => (
             <button
               key={k}

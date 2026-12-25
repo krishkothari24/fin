@@ -31,7 +31,7 @@ export function GoalsWidget() {
                     {formatMoney(g.targetAmount, g.currency)}
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
+                <div className="h-1.5 overflow-hidden rounded-full bg-track">
                   <div
                     className={`h-full rounded-full ${complete ? "bg-success" : "bg-accent"}`}
                     style={{ width: `${pct}%` }}

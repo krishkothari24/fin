@@ -65,10 +65,6 @@ export function SignInRoute() {
       <Logo />
       <div className="w-full max-w-[380px] rounded-[14px] border border-border-subtle bg-surface p-6">
         <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Welcome back</h1>
-        <p className="mt-1 text-[13.5px] font-medium text-text-secondary">
-          Sign in with your invited account and authenticator.
-        </p>
-
         {import.meta.env.VITE_GOOGLE_SIGN_IN === "true" && (
           <>
             <button
@@ -186,11 +182,9 @@ function GoogleIcon() {
 
 function Logo() {
   return (
-    <div className="flex items-center gap-2">
-      <span className="relative flex h-[30px] w-[30px] items-center justify-center rounded-full bg-accent">
-        <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-bg" />
-      </span>
-      <span className="text-[16px] font-bold text-text-primary">fin</span>
+    <div className="inline-flex items-center gap-2.5 text-[25px] font-bold tracking-[-.055em]">
+      <img src="/favicon.svg" alt="" width={32} height={32} />
+      Fin
     </div>
   );
 }

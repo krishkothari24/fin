@@ -40,7 +40,22 @@ test("overview, chart controls, sample chat citations and portfolio", async ({ p
   await page.goto("/");
   await expect(page.getByText("$123,749.50")).toBeVisible();
   await page.getByRole("button", { name: "Previous month" }).click();
-  await expect(page.getByText(/Full month/)).toBeVisible();
+  const sankey = page.getByRole("group", { name: "Cash flow Sankey" });
+  await expect(sankey.getByRole("button", { name: /^Interest,/ })).toBeVisible();
+  await sankey.getByRole("button", { name: /^Rent & utilities,/ }).click();
+  const detail = page.getByRole("dialog", { name: "Rent & utilities" });
+  await expect(detail.getByRole("link", { name: /Maple Street Apartments/ })).toBeVisible();
+  await expect(detail.getByRole("link", { name: /View all/ })).toHaveAttribute("href", /category=RENT_AND_UTILITIES/);
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Group cash flow").selectOption("merchant");
+  await expect(sankey.getByRole("button", { name: /^Maple Street Apartments,/ })).toBeVisible();
+  await page.getByRole("button", { name: "Expand cash flow" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Netflix,/ }).click();
+  const merchantSheet = page.getByRole("dialog", { name: "Netflix" });
+  await expect(merchantSheet.getByRole("link", { name: /View all/ })).toHaveAttribute("href", /merchant=Netflix/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Close expanded view" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "3M" }).click();
   await expect(page.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
@@ -120,6 +135,12 @@ test("overview, chart controls, sample chat citations and portfolio", async ({ p
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("$123,749.50")).toBeVisible();
   expect(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await page.getByRole("navigation", { name: "Quick navigation" }).getByRole("link", { name: "Cash flow" }).click();
+  await expect(page.getByRole("heading", { name: "Cash flow", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await sankey.getByRole("button", { name: /^Rent & utilities,/ }).click();
+  await expect(detail.getByRole("link", { name: /Maple Street Apartments/ })).toBeVisible();
+  await detail.getByRole("button", { name: "Close details" }).click();
   await page.getByLabel("Open navigation").click();
   await nav.getByRole("button", { name: "Reports", exact: true }).click();
   await nav.getByRole("link", { name: "Spending", exact: true }).click();
@@ -166,10 +187,10 @@ test("first run creates private workspace, adds a card and imports transactions 
   await expect(page.getByText(/6 rows imported/)).toBeVisible();
   await page.getByLabel("Open navigation").click();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(page.getByText("$1,473.75", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("$1,473.75", { exact: true })).toBeVisible();
   await expect(page.getByText("$123,749.50")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("$1,473.75", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("$1,473.75", { exact: true })).toBeVisible();
   await page.goto("/settings?tab=connected");
   await expect(page.getByText("Test Visa", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
@@ -183,7 +204,7 @@ test("first run creates private workspace, adds a card and imports transactions 
   await page.unroute("**/api/aggregations/review**");
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText(/Totals may be incomplete/)).toHaveCount(0);
-  await expect(page.getByText("$1,473.75", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly summary" }).getByText("$1,473.75", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Lock workspace", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Unlock Fin" })).toBeVisible();
   await page.getByLabel("Local password").fill("bad-" + password);
@@ -539,8 +560,8 @@ test("category drill-down, manual activity, position price edits and target chan
   await page.getByRole("button", { name: "Unlock workspace" }).click();
   await page.getByRole("button", { name: "Reports", exact: true }).click();
   await page.getByRole("link", { name: "Spending", exact: true }).click();
-  await page.getByRole("link", { name: /Food And Drink/i }).click();
-  await expect(page.getByText("Net spending · Food And Drink", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /Food & drink/i }).click();
+  await expect(page.getByText("Net spending · Food & drink", { exact: true })).toBeVisible();
   await expect(page.getByText("$11.25", { exact: true })).toBeVisible();
   await expect(page.getByText("of $20.00", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Import data", exact: true }).click();
@@ -661,7 +682,7 @@ test("category drill-down, manual activity, position price edits and target chan
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("No goals yet.")).toBeVisible();
   await page.getByRole("link", { name: "Budgets", exact: true }).click();
-  await page.getByRole("link", { name: /Food And Drink/i }).click();
+  await page.getByRole("link", { name: /Food & drink/i }).click();
   await expect(page.getByText("$21.75", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Import data", exact: true }).click();
   await page.getByLabel("Import into").selectOption({ label: "Test Visa · Test Bank" });
@@ -1181,6 +1202,162 @@ test("bills and subscriptions show amounts due, link charges, and preserve corre
   for (const charge of history.charges) {
     await api("DELETE", path + "/transactions/" + charge.id);
   }
+});
+
+async function importReviewRows(api: Awaited<ReturnType<typeof signed>>, accountId: string, rows: string[]) {
+  const path = "/imports/" + accountId;
+  const input = { kind: "transactions", csv: ["Date,Description,Amount,Category,Time,ID", ...rows].join("\n") };
+  const draft = await api("POST", path, input);
+  expect(draft.changes).toBe(rows.length);
+  await api("POST", path, { ...input, confirmation: draft.confirmation });
+}
+
+async function removeReviewAccounts(api: Awaited<ReturnType<typeof signed>>, accountIds: string[]) {
+  const accounts = (await api("GET", "/accounts")) as import("@fin/shared").AccountDto[];
+  for (const account of accounts.filter(({ id }) => accountIds.includes(id))) {
+    await api("DELETE", "/items/" + account.itemId);
+  }
+}
+
+async function useReviewSession(page: import("@playwright/test").Page) {
+  await page.addInitScript((session) => {
+    sessionStorage.setItem("fin.local", JSON.stringify(session));
+  }, apiSessions.get("personal"));
+}
+
+test("cash forecast projects checking activity and compares a movable $500 transfer", async ({ page, request }) => {
+  const api = await signed(request);
+  const sample = await signed(request, "sample");
+  const at = (offset: number) => new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10);
+  const checking = await api("POST", "/imports/accounts", { kind: "checking", name: "Forecast Checking", institution: "Forecast Fixture", balance: "1000" });
+  const card = await api("POST", "/imports/accounts", { kind: "credit card", name: "Forecast Card", institution: "Forecast Fixture", balance: "300", minimum: "80", due: at(1) });
+  const recurringRows = (dates: number[], name: string, amount: number, category: string) =>
+    dates.map((offset, i) => [at(offset), name, amount, category, "", name + i].join(","));
+  await importReviewRows(api, checking.id, [
+    ...recurringRows([-19, -12, -5], "Trail Membership", -100, "ENTERTAINMENT"),
+    ...recurringRows([-17, -10, -3], "Power Company", -50, "Utilities"),
+    ...recurringRows([-38, -24, -10], "Forecast Payroll", 300, "INCOME"),
+  ]);
+  await importReviewRows(api, card.id, recurringRows([-19, -12, -5], "Card Membership", -250, "ENTERTAINMENT"));
+
+  const path = "/recurring/cash-forecast?accountId=";
+  await sample("GET", path + checking.id, undefined, 404);
+  await api("GET", path + card.id, undefined, 404);
+  const forecast = (await api("GET", path + checking.id)) as import("@fin/shared").CashForecastInputs;
+  expect(forecast).toMatchObject({ start: today, end: at(29), startingBalance: "1000.00" });
+  expect(forecast.scheduled.filter((event) => event.kind === "deposit").map((event) => event.date)).toEqual([at(4), at(18)]);
+  expect(forecast.scheduled.filter((event) => event.kind === "subscription").map((event) => event.date))
+    .toEqual([at(2), at(9), at(16), at(23)]);
+  expect(forecast.scheduled.some((event) => event.name === "Card Membership")).toBe(false);
+  expect(forecast.optionalBills).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "Forecast Card", date: at(1), amount: "80.00" }),
+  ]));
+
+  await useReviewSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cash-forecast");
+  await page.getByLabel("Checking account").selectOption(checking.id);
+  const baseline = page.getByRole("heading", { name: "Lowest projected balance" }).locator("..");
+  const scenario = page.getByRole("heading", { name: "Lowest with transfer" }).locator("..");
+  const lowDate = () => baseline.locator("time").getAttribute("datetime");
+  await expect(baseline.getByText("$900.00")).toBeVisible();
+  expect(await lowDate()).toBe(at(2));
+  await expect(scenario.getByText("$400.00")).toBeVisible();
+  await expect(page.getByText("Forecast Payroll", { exact: true }).first()).toBeVisible();
+  await page.getByLabel("Transfer date").fill(at(18));
+  await expect(scenario.getByText("$500.00")).toBeVisible();
+  await expect(scenario.locator("time")).toHaveAttribute("datetime", at(25));
+  await page.getByRole("checkbox", { name: /Forecast Card/ }).check();
+  await expect(baseline.getByText("$820.00")).toBeVisible();
+  await expect(scenario.getByText("$420.00")).toBeVisible();
+  await page.getByLabel("Amount (USD)").fill("-500");
+  await expect(page.getByRole("alert")).toContainText("Enter a dollar amount");
+  await expect(scenario.getByText("—", { exact: true })).toBeVisible();
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  expect((await api("GET", path + checking.id)).startingBalance).toBe("1000.00");
+  await removeReviewAccounts(api, [checking.id, card.id]);
+});
+
+test("monthly close flags gaps and transfers, then excludes and restores only the approved duplicate", async ({ page, request }) => {
+  const api = await signed(request);
+  const sample = await signed(request, "sample");
+  const month = "2024-04";
+  const checking = await api("POST", "/imports/accounts", { kind: "checking", name: "Close Checking", institution: "Close Fixture", balance: "2000" });
+  const card = await api("POST", "/imports/accounts", { kind: "credit card", name: "Close Card", institution: "Close Fixture", balance: "600" });
+  await importReviewRows(api, checking.id, [
+    "2024-04-06,Card funds transfer,-250,Transfer,,funding",
+    "2024-04-12,External transfer,-77,Transfer,,unmatched",
+    "2024-04-08,April Market,-42.75,Groceries,09:15,market-a",
+    "2024-04-08,April Market,-42.75,Groceries,18:30,market-b",
+    "2024-04-08,April Market,42.75,Groceries,,refund",
+    "2024-04-09,April Market,-42.75,Groceries,,other-day",
+  ]);
+  await importReviewRows(api, card.id, ["2024-04-07,Payment received,250,,,payment"]);
+  const close = async () => (await api("GET", "/transactions/monthly-close?month=" + month)) as import("@fin/shared").MonthlyClose;
+  const initial = await close();
+  expect(initial.statements.find((account) => account.accountId === checking.id)).toMatchObject({
+    missingDays: 30, uncovered: [{ start: "2024-04-01", end: "2024-04-30" }],
+  });
+  const duplicate = initial.duplicates.find((group) => group.rows[0].accountId === checking.id)!;
+  expect(duplicate.rows.map((row) => row.time).sort()).toEqual(["09:15", "18:30"]);
+  expect(initial.pairs).toEqual(expect.arrayContaining([
+    expect.objectContaining({ out: expect.objectContaining({ accountId: checking.id }), incoming: expect.objectContaining({ accountId: card.id }) }),
+  ]));
+  expect(initial.unmatched).toEqual(expect.arrayContaining([
+    expect.objectContaining({ row: expect.objectContaining({ accountId: checking.id, description: "External transfer" }), reviewed: false }),
+  ]));
+
+  const acted = duplicate.rows.find((row) => row.time === "18:30")!;
+  const kept = duplicate.rows.find((row) => row.id !== acted.id)!;
+  const approval = { month, action: "exclude", id: acted.id, keptId: kept.id, confirmation: duplicate.confirmation };
+  await sample("PUT", "/transactions/monthly-close", approval, 409);
+  const ask = await api("POST", "/advisor", { scope: "finance", question: "Review the monthly close for April 2024" }, 200);
+  expect(ask.plan).toMatchObject({ tool: "monthlyClose", start: "2024-04-01" });
+  expect(ask.evidence).toEqual(expect.arrayContaining([expect.objectContaining({ href: "/transactions?id=" + acted.id })]));
+
+  const expenses = async () => (await api("GET", `/transactions?accountId=${checking.id}&startDate=2024-04-01&endDate=2024-04-30&report=expense`)).reportTotal;
+  expect(await expenses()).toBe("85.5");
+  await useReviewSession(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/monthly-close?month=" + month);
+  const statements = page.getByRole("region", { name: "Statement coverage" });
+  await expect(statements.getByText("Close Checking", { exact: true })).toBeVisible();
+  await expect(statements.getByRole("link", { name: /Apr 1, 2024.*Apr 30, 2024/ }).first()).toBeVisible();
+
+  const transfers = page.getByRole("region", { name: "Transfers", exact: true });
+  await transfers.getByRole("button", { name: "Review match" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link", { name: /Card funds transfer/ })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /Payment received/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "Approve transfer" }).click();
+  await expect(transfers.getByRole("button", { name: "Review match" })).toHaveCount(0);
+  await transfers.getByRole("button", { name: "Keep current category" }).click();
+  await expect(transfers.getByText(/Reviewed unmatched transfers/)).toBeVisible();
+  expect((await close()).unmatched.find(({ row }) => row.description === "External transfer")?.reviewed).toBe(true);
+
+  const duplicates = page.getByRole("region", { name: "Possible duplicates", exact: true });
+  await duplicates.getByRole("button", { name: "Keep all entries" }).click();
+  await expect(duplicates.getByText(/Groups kept as separate entries/)).toBeVisible();
+  await duplicates.getByText(/Groups kept as separate entries/).click();
+  await duplicates.getByRole("button", { name: "Reopen group" }).click();
+  await duplicates.getByRole("link", { name: /April Market.*18:30/ }).locator("..")
+    .getByRole("button", { name: "Review this copy" }).click();
+  await expect(dialog.getByRole("link", { name: /April Market.*18:30/ })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open the record to keep" })).toHaveAttribute("href", "/transactions?id=" + kept.id);
+  await dialog.getByRole("button", { name: "Approve exclusion" }).click();
+  await expect(duplicates.getByText(/Approved duplicate decisions/)).toBeVisible();
+  await api("PUT", "/transactions/monthly-close", approval, 409);
+  expect(await expenses()).toBe("42.75");
+  expect((await api("GET", "/transactions?id=" + acted.id)).total).toBe(1);
+  expect((await api("GET", "/transactions?id=" + kept.id)).total).toBe(1);
+  expect((await api("GET", "/aggregations/report?month=" + month)).excludedDuplicates).toBe(1);
+  expect((await api("GET", "/transactions/statement?month=" + month)).csv).toContain('"duplicate","USD",-42.7500,0,0,0');
+  await duplicates.getByText(/Approved duplicate decisions/).click();
+  await duplicates.getByRole("button", { name: "Restore to totals" }).click();
+  await expect(duplicates.getByRole("button", { name: "Keep all entries" })).toBeVisible();
+  expect(await expenses()).toBe("85.5");
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await removeReviewAccounts(api, [checking.id, card.id]);
 });
 
 test("a transfer across months stays reviewable, a late-posted purchase remains searchable, and the CSV reconciles", async ({

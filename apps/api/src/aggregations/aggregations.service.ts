@@ -111,11 +111,15 @@ export class AggregationsService {
         SELECT merchant AS name, sum(amount)::text amount, count(distinct id)::int count
         FROM ledger WHERE kind='expense' GROUP BY 1 HAVING sum(amount)>0 ORDER BY sum(amount) DESC LIMIT 8`;
   }
-  async review(userId: string, month = monthOf(today())): Promise<MonthReview> {
+  async review(
+    userId: string,
+    month = monthOf(today()),
+    { includeFlows = false } = {},
+  ): Promise<MonthReview> {
     const period = monthPeriod(month);
     const { start, end, prevStart, prevEnd } = period;
     const empty = (month: string) => ({ month, income: "0", outflow: "0", net: "0" });
-    const [curr, prev, cats, old, merchants, [counts]] = await Promise.all([
+    const [curr, prev, cats, old, merchants, [counts], flows] = await Promise.all([
       this.cashFlow(userId, start, end),
       this.cashFlow(userId, prevStart, prevEnd),
       this.spendingByCategory(userId, start, end),
@@ -126,6 +130,15 @@ export class AggregationsService {
         SELECT (count(distinct id) FILTER (WHERE kind='transfer'))::int transfers,
                (count(distinct id) FILTER (WHERE kind='duplicate'))::int duplicates,
                (count(distinct id) FILTER (WHERE kind='currency'))::int currency FROM ledger`,
+      includeFlows
+        ? this.prisma.$queryRaw<NonNullable<MonthReview["flows"]>>`
+            ${ledger(userId, start, end)}
+            SELECT kind, merchant AS name,
+              (CASE WHEN kind='income' THEN -sum(amount) ELSE sum(amount) END)::text AS amount
+            FROM ledger WHERE kind IN ('income','expense')
+            GROUP BY kind, merchant HAVING sum(amount) <> 0
+            ORDER BY abs(sum(amount)) DESC, merchant`
+        : undefined,
     ]);
     const current = curr[0] ?? empty(month),
       previous = prev[0] ?? empty(prevStart.slice(0, 7));
@@ -141,6 +154,7 @@ export class AggregationsService {
       previous,
       categories,
       merchants,
+      ...(flows && { flows }),
       hasData: !!curr.length,
       hasPrevious: !!prev.length,
       savingsRate: income.gt(0)

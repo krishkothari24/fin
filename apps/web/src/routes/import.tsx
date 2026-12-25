@@ -384,21 +384,20 @@ export function FileForm({
                   ? "Append trades, dividends, fees, deposits, contributions or withdrawals. Leave Symbol, Quantity and Price empty for cash movements. Activity leaves holdings and balances unchanged."
                   : "Use a signed Amount column or separate Debit and Credit columns. Include a unique ID if available. Categorize transfers and card payments to keep them out of spending. History won’t change the statement balance."}
           </p>
-          <div className="min-w-0 rounded-lg border bg-bg/70 p-3">
-            <div className="row mb-2">
-              <span className="muted">CSV example</span>
-              <a
-                className="text-link"
-                download={"fin-" + kind + ".csv"}
-                href={"data:text/csv;charset=utf-8," + encodeURIComponent(examples[kind])}
-              >
-                <Download size={13} />
-                Template
-              </a>
-            </div>
-            <pre className="overflow-auto pb-1 text-[11px] leading-5 text-text-secondary-strong">
-              {examples[kind]}
-            </pre>
+          <div className="relative min-w-0 rounded-lg border bg-bg/70 px-3 py-2.5">
+            <a
+              className="text-link absolute top-2.5 right-3"
+              download={"fin-" + kind + ".csv"}
+              href={"data:text/csv;charset=utf-8," + encodeURIComponent(examples[kind])}
+            >
+              <Download size={13} /> Template
+            </a>
+            <details>
+              <summary className="cursor-pointer pr-24 font-medium">CSV example</summary>
+              <pre className="mt-2 overflow-auto pb-1 text-[11px] leading-5 text-text-secondary-strong">
+                {examples[kind]}
+              </pre>
+            </details>
           </div>
         </>
       )}

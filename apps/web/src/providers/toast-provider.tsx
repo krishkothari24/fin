@@ -18,7 +18,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {toast && (
-        <div className="fixed bottom-6 right-7 z-50 animate-[fadeIn_0.2s_ease] rounded-[9px] border border-white/10 bg-[#1a2233] px-4 py-[11px] text-[13px] text-text-primary shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+        <div role="status" className="fixed bottom-20 right-4 left-4 lg:bottom-6 lg:right-7 lg:left-auto z-50 animate-[fadeIn_0.2s_ease] rounded-[9px] border border-border-subtle bg-[#1a2233] px-4 py-[11px] text-[13px] text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
           {toast.text}
         </div>
       )}

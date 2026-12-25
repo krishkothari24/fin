@@ -1,4 +1,4 @@
-import { nextPaymentDate, paymentKind, paymentsLeft } from "./payment-schedule";
+import { forecastDates, nextPaymentDate, paymentKind, paymentsLeft } from "./payment-schedule";
 
 describe("recurring payment dates", () => {
   it("counts every dated weekly payment through month-end, including today", () => {
@@ -36,5 +36,17 @@ describe("recurring payment dates", () => {
     expect(paymentKind("Neighborhood Market", "GENERAL_MERCHANDISE")).toBe(
       "unclassified",
     );
+  });
+
+  it("projects both semi-monthly paydays across a short month without losing month-end", () => {
+    expect(forecastDates("2027-02-15", "SEMI_MONTHLY", "2027-02-13", "2027-03-14", "2027-01-31"))
+      .toEqual(["2027-02-15", "2027-02-28"]);
+    expect(forecastDates("2027-01-31", "SEMI_MONTHLY", "2027-01-31", "2027-03-01", "2027-01-15"))
+      .toEqual(["2027-01-31", "2027-02-15", "2027-02-28"]);
+  });
+
+  it("counts the next weekly installment after an occurrence already posted today", () => {
+    expect(forecastDates("2027-01-31", "WEEKLY", "2027-01-31", "2027-02-21", "2027-01-31"))
+      .toEqual(["2027-02-07", "2027-02-14", "2027-02-21"]);
   });
 });

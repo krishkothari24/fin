@@ -1,12 +1,13 @@
 import { Link, useSearchParams } from "react-router";
-import { categoryLabel } from "@/lib/schemas/budget";
+import { categoryLabel } from "@/lib/categories";
+import { CategoryIcon } from "@/components/category-icon";
 import { PLAID_PRIMARY_CATEGORIES, transactionReports } from "@fin/shared";
 import { useEffect, useId, useState } from "react";
 import { useAccounts, useSpending, useTransactions } from "@/lib/queries";
 import { currentDay, formatDate, money, signedTransactionAmount } from "@/lib/format";
 import { TransactionRowDetail } from "@/components/transactions/transaction-row-detail";
 import { MerchantRules } from "@/components/transactions/merchant-rules";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
 const PAGE_SIZE = 25;
 export function TransactionsRoute() {
@@ -32,7 +33,7 @@ export function TransactionsRoute() {
   const [status, setStatus] = useState("");
   const [from, setFrom] = useState(params.get("start") ?? "");
   const [to, setTo] = useState(params.get("end") ?? "");
-  const [filtersOpen, setFiltersOpen] = useState(Boolean(category || from || to));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
   const advancedFilterCount =
     Number(Boolean(category)) + Number(Boolean(status)) + Number(Boolean(from || to));
@@ -86,25 +87,17 @@ export function TransactionsRoute() {
   return (
     <div>
       <div className="heading">
-        <div>
-          <h1>Transactions</h1>
-          <p className="muted mt-1">
-            {isLoading
-              ? "Loading…"
-              : isError
-                ? "Couldn’t load activity"
-                : total + " transaction" + (total === 1 ? "" : "s")}
-          </p>
-        </div>
+        <h1>Transactions</h1>
         <div className="flex flex-wrap items-center gap-2">
           <MerchantRules />
           {params.size > 0 ? (
-            <Link className="text-link" to="/transactions">
-              View all transactions →
+            <Link className="btn" aria-label="View all transactions" to="/transactions">
+              View all
             </Link>
           ) : (
-            <Link className="btn" to="/import">
-              Add activity
+            <Link className="primary" aria-label="Add activity" to="/import">
+              <Plus size={16} />
+              Add<span className="max-sm:hidden">activity</span>
             </Link>
           )}
         </div>
@@ -112,15 +105,16 @@ export function TransactionsRoute() {
       {report && (
         <div className="panel row mb-4 flex-wrap px-5 py-4">
           <div className="min-w-0">
-            <div className="font-semibold break-words">
+            <div className="font-semibold [overflow-wrap:anywhere]">
               {reportName[report]}
               {merchant ? " · " + merchant : ""}
               {category ? " · " + categoryLabel(category) : ""}
             </div>
-            <p className="muted">
-              {isFinancial ? "Posted USD only. " : "Visible accounts only. "}Amounts reflect the matching
-              parts of split purchases.
-            </p>
+            {from <= to && Number.isFinite(Date.parse(from)) && Number.isFinite(Date.parse(to)) && (
+              <span className="mt-0.5 block text-xs text-text-secondary">
+                {formatDate(from)} – {formatDate(to)}
+              </span>
+            )}
           </div>
           {isFinancial && (
             <strong className="text-xl">{data?.reportTotal != null ? money(data.reportTotal) : "—"}</strong>
@@ -135,7 +129,7 @@ export function TransactionsRoute() {
               <input
                 className="input w-full !pl-9"
                 aria-label="Search transactions"
-                placeholder="Search by name, merchant, note or tag"
+                placeholder="Search transactions"
                 maxLength={500}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -240,7 +234,7 @@ export function TransactionsRoute() {
         </div>
       )}
       <div className="panel overflow-hidden" aria-busy={isPlaceholderData || isLoading}>
-        <div className="hidden grid-cols-[110px_1fr_18%_20%_110px] gap-3 border-b px-5 py-3 text-[11px] font-semibold tracking-wide text-text-muted uppercase md:grid">
+        <div className="hidden grid-cols-[100px_minmax(0,1fr)_18%_21%_110px] gap-3 border-b bg-bg/60 px-5 py-3 text-xs font-medium text-text-secondary md:grid">
           <div>Date</div>
           <div>Description</div>
           <div>Account</div>
@@ -248,7 +242,7 @@ export function TransactionsRoute() {
           <div className="text-right">Amount</div>
         </div>
         {isLoading ? (
-          <div className="m-4 h-[280px] animate-pulse rounded bg-white/5" />
+          <div className="m-4 h-[280px] animate-pulse rounded bg-track" />
         ) : isError ? (
           <p role="alert" className="p-6 text-danger">
             {from && to && from > to
@@ -258,16 +252,16 @@ export function TransactionsRoute() {
         ) : !total ? (
           <div className="px-5 py-14 text-center">
             <h2>No transactions match your filters</h2>
-            <p className="muted mt-1">Try widening the date range or clearing a filter.</p>
           </div>
         ) : (
           data?.transactions.map((tx) => {
             const amount = tx.matchedAmount ?? tx.amount;
-            const { text, color } = signedTransactionAmount(amount, tx.currency);
+            const { text } = signedTransactionAmount(amount, tx.currency);
             const partial = Number(amount) !== Number(tx.amount);
             const isExpanded = expanded === tx.id;
             const name = byId.get(tx.accountId)?.name ?? "—";
-            const label = categoryLabel((report && category) || tx.category.primary || "Uncategorized");
+            const key = (report && category) || tx.category.primary || "UNCATEGORIZED";
+            const label = categoryLabel(key);
             const date = formatDate(tx.date);
             return (
               <div key={tx.id} className="border-b last:border-b-0">
@@ -275,33 +269,45 @@ export function TransactionsRoute() {
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpanded(isExpanded ? null : tx.id)}
-                  className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5 text-left hover:bg-white/[0.02] aria-expanded:bg-white/[0.02] md:grid-cols-[110px_1fr_18%_20%_110px] md:px-5"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left hover:bg-surface-hover aria-expanded:bg-bg md:grid-cols-[100px_minmax(0,1fr)_18%_21%_110px] md:px-5"
                 >
-                  <span className="hidden text-text-muted md:block">
-                    {date}
-                    {tx.purchaseTime && <span className="block text-xs">{tx.purchaseTime}</span>}
+                  <span className="md:hidden">
+                    <CategoryIcon category={key} size={34} />
                   </span>
+                  <span className="hidden text-[13px] md:block">{date}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{tx.name}</span>
-                    <span className="mt-1 block truncate text-xs text-text-muted md:hidden">
-                      {date} {tx.purchaseTime} · {name}
+                    <span className="block truncate text-xs text-text-secondary md:hidden">
+                      {date} · {label}
                     </span>
-                    <span className="block truncate text-xs text-text-muted md:hidden">{label}</span>
-                    <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-muted">
-                      {tx.pending && <span className="text-alert">Pending</span>}
-                      {tx.ruleCategory && !tx.categoryOverride && <span>Merchant rule</span>}
-                      {tx.note && <span className="truncate">{tx.note}</span>}
-                      {!!tx.splits.length && <span>Split ×{tx.splits.length}</span>}
-                      {tx.tags.map((t, i) => (
-                        <span key={i} className="truncate rounded-full bg-white/5 px-2">
-                          {t}
-                        </span>
-                      ))}
-                    </span>
+                    {tx.note && <span className="block truncate text-xs">{tx.note}</span>}
+                    {tx.tags.map((tag, i) => (
+                      <span
+                        key={i}
+                        className="mr-1 inline-block max-w-full truncate rounded bg-track px-1.5 text-xs"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                    {tx.ruleCategory && !tx.categoryOverride && (
+                      <span className="mr-2 text-xs text-accent">Merchant rule</span>
+                    )}
+                    {tx.pending && <span className="text-xs text-alert">Pending </span>}
+                    {!!tx.splits.length && (
+                      <span className="text-xs text-accent">Split ×{tx.splits.length}</span>
+                    )}
                   </span>
-                  <span className="hidden truncate text-text-secondary md:block">{name}</span>
-                  <span className="hidden truncate text-text-secondary md:block">{label}</span>
-                  <span className={"text-right font-semibold " + color}>
+                  <span className="hidden truncate text-[13px] md:block">{name}</span>
+                  <span className="hidden min-w-0 items-center gap-2 text-[13px] md:flex">
+                    <CategoryIcon category={key} size={26} />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  <span
+                    className={
+                      "text-right font-semibold " +
+                      (Number(amount) < 0 ? "text-success" : "text-text-primary")
+                    }
+                  >
                     {text}
                     {partial && (
                       <span className="block text-[11px] font-normal text-text-muted">

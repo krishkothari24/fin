@@ -68,7 +68,11 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
   }
 
   return (
-    <div className="border-b border-white/[0.03] bg-white/[0.015] px-5 py-4 last:border-b-0">
+    <div className="bg-bg px-5 pb-5 pt-2">
+      <div className="mb-3 flex flex-wrap gap-x-2 text-[13px]">
+        <span>{accounts?.find((a) => a.id === tx.accountId)?.name}</span>
+        {tx.purchaseTime && <span>· {tx.purchaseTime}</span>}
+      </div>
       <div className="row mb-3">
         <Link
           className="text-link"
@@ -101,7 +105,7 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
       {tx.authorizedDate && tx.authorizedDate !== tx.date && (
         <p className="muted mb-3">
           Authorized {tx.authorizedDate}
-          {tx.purchaseTime ? " at " + tx.purchaseTime : ""} · {tx.pending ? "Pending" : "Posted " + tx.date}
+           · {tx.pending ? "Pending" : "Posted " + tx.date}
         </p>
       )}
       {invalidSplits && (
@@ -177,7 +181,7 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
           {tags.map((t) => (
             <span
               key={t}
-              className="flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11.5px] font-medium text-text-secondary-strong"
+              className="flex items-center gap-1 rounded-full bg-track px-2.5 py-1 text-[11.5px] font-medium text-text-secondary-strong"
             >
               {t}
               <button
@@ -205,7 +209,7 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.05] pt-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
         <button
           type="button"
           onClick={() => setSplitDialogOpen(true)}

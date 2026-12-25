@@ -24,11 +24,11 @@ export function MonthlyTools({ month }: { month: string }) {
     onError: (error) => showToast(error.message),
   });
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <TransferReviewButton key={month} month={month} />
-      <button className="btn" disabled={statement.isPending} onClick={() => statement.mutate()}>
+      <button className="btn" aria-label={"Download " + month + " CSV"} disabled={statement.isPending} onClick={() => statement.mutate()}>
         <Download size={15} />
-        {statement.isPending ? "Preparing CSV…" : "Download " + month + " CSV"}
+        {statement.isPending ? "Preparing CSV…" : "Download CSV"}
       </button>
     </div>
   );

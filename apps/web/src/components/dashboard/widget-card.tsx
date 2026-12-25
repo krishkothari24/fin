@@ -18,7 +18,7 @@ export function WidgetCard({
 }
 
 export function WidgetEyebrow({ children }: { children: ReactNode }) {
-  return <span className="text-[13px] font-semibold text-text-secondary-strong">{children}</span>;
+  return <h2>{children}</h2>;
 }
 
 export function EmptyRow({ children }: { children: ReactNode }) {
@@ -29,7 +29,7 @@ export function WidgetSkeletonRows({ count }: { count: number }) {
   return (
     <div className="flex flex-col gap-2.5">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="h-[30px] animate-pulse rounded-md bg-white/[0.03]" />
+        <div key={i} className="h-[30px] animate-pulse rounded-md bg-track" />
       ))}
     </div>
   );

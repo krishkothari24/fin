@@ -21,9 +21,9 @@ export function Modal({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/60 [animation:fadeIn_0.15s_ease]" />
+        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-[#122629]/35 [animation:fadeIn_0.15s_ease]" />
         <RadixDialog.Content
-          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-32px)] max-w-[480px] max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border-subtle bg-surface p-6 shadow-2xl [animation:fadeIn_0.15s_ease] focus:outline-none"
+          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-32px)] max-w-[480px] max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border-subtle bg-surface p-6 shadow-xl [animation:fadeIn_0.15s_ease] focus:outline-none"
           {...(!description ? { "aria-describedby": undefined } : {})}
         >
           <div className="mb-5 flex items-start justify-between gap-4">

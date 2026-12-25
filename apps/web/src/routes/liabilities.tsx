@@ -14,31 +14,25 @@ export function LiabilitiesRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
-      <div className="mb-[18px]">
-        <h1 className="text-[20px] font-bold tracking-[-0.01em] text-text-primary">Liabilities</h1>
-        <p className="mt-[3px] text-[13px] text-text-muted">
-          Statement details for cards and loans. Totals include USD balances only.
-        </p>
-      </div>
-
+      <div className="heading"><h1>Liabilities</h1></div>
       {isLoading || !data ? (
         <div className="h-[300px] animate-pulse rounded-[14px] bg-surface" />
       ) : (
         <div className="flex flex-col gap-5">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Total debt
+            <div className="panel p-5">
+              <div className="text-[13px] font-medium text-text-secondary-strong">
+                Total debt (USD)
               </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-danger">
+              <div className="tabular-nums mt-1.5 text-[26px] font-semibold tracking-tight text-danger">
                 {formatMoney(data.totals.totalDebt, currency)}
               </div>
             </div>
-            <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-text-muted">
-                Minimum payment due
+            <div className="panel p-5">
+              <div className="text-[13px] font-medium text-text-secondary-strong">
+                Minimum due (USD)
               </div>
-              <div className="tabular-nums mt-1.5 text-[22px] font-bold text-text-primary">
+              <div className="tabular-nums mt-1.5 text-[26px] font-semibold tracking-tight text-text-primary">
                 {formatMoney(data.totals.minimumPaymentDue, currency)}
               </div>
             </div>
@@ -63,7 +57,7 @@ export function LiabilitiesRoute() {
                       <div>
                         <div className="text-[14px] font-semibold text-text-primary">
                           {li.accountName}{" "}
-                          <span className="font-normal text-text-faint">•••• {li.mask ?? "----"}</span>
+                          <span className="font-normal text-text-faint">{li.mask && "•• " + li.mask}</span>
                         </div>
                         <div className="mt-0.5 text-[11.5px] text-text-muted">
                           {KIND_LABELS[li.kind] ?? li.kind}

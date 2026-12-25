@@ -1,17 +1,22 @@
+import { Link } from "react-router";
 import { useBudgets } from "@/lib/queries";
 import { formatMoney } from "@/lib/format";
 import { categoryLabel } from "@/lib/schemas/budget";
 import { EmptyRow, WidgetCard, WidgetEyebrow, WidgetSkeletonRows } from "./widget-card";
 
-export function BudgetsWidget() {
-  const { data, isLoading } = useBudgets();
+export function BudgetsWidget({ month }: { month?: string }) {
+  const { data, isLoading } = useBudgets(month);
   const budgets = [...(data?.budgets ?? [])].sort((a, b) => b.percentUsed - a.percentUsed).slice(0, 5);
 
   return (
     <WidgetCard span2>
       <div className="mb-3.5 flex items-center justify-between">
         <WidgetEyebrow>Budgets</WidgetEyebrow>
-        {data && <span className="text-[12px] text-text-muted">{data.month}</span>}
+        {data && (
+          <Link className="text-link" to={"/budgets?month=" + data.month}>
+            View all
+          </Link>
+        )}
       </div>
       {isLoading ? (
         <WidgetSkeletonRows count={3} />
@@ -20,7 +25,7 @@ export function BudgetsWidget() {
       ) : (
         <div className="flex flex-col gap-3">
           {budgets.map((b) => {
-            const pct = Math.min(Math.round(b.percentUsed), 100);
+            const pct = Math.max(0, Math.min(Math.round(b.percentUsed), 100));
             const over = b.percentUsed > 100;
             const barColor = over ? "bg-danger" : b.percentUsed >= 80 ? "bg-alert" : "bg-accent";
             return (
@@ -31,7 +36,7 @@ export function BudgetsWidget() {
                     {formatMoney(b.spent, b.currency)} / {formatMoney(b.monthlyLimit, b.currency)}
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
+                <div className="h-1.5 overflow-hidden rounded-full bg-track">
                   <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
                 </div>
               </div>

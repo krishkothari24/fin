@@ -58,9 +58,16 @@ function Summary({ review: r }: { review: PortfolioReview }) {
             <div className="mt-1 text-base font-semibold">{gain(r.gain)}</div>
           </div>
         </div>
-        <p className="muted mt-3">
-          USD long positions · {r.unknownBasis} missing basis · {r.excluded} unpriced or unsupported
-        </p>
+        {(r.unknownBasis > 0 || r.excluded > 0) && (
+          <p className="mt-3 text-xs text-alert">
+            {[
+              r.unknownBasis > 0 && r.unknownBasis + " missing cost basis",
+              r.excluded > 0 && r.excluded + " unpriced or unsupported",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </section>
       <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="flex min-w-[150px] flex-1 items-center gap-5">
@@ -167,16 +174,15 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
                       {h.security.name}
                     </div>
                   </td>
-                  <td>
-                    {a?.name}
-                    <div className="muted">{a?.institution}</div>
-                  </td>
+                  <td title={a?.institution ?? undefined}>{a?.name}</td>
                   <td>{h.quantity ?? "—"}</td>
-                  <td>
+                  <td title={h.priceDate ? "Price on " + formatDate(h.priceDate) : undefined}>
                     {fmt(h.institutionPrice)}
-                    <div className={stale(h.priceDate) ? "text-[11px] text-alert" : "muted"}>
-                      {h.priceDate ? formatDate(h.priceDate) : "Date unknown"}
-                    </div>
+                    {stale(h.priceDate) && (
+                      <div className="text-xs text-alert">
+                        {h.priceDate ? "As of " + formatDate(h.priceDate) : "Date unknown"}
+                      </div>
+                    )}
                   </td>
                   <td>{fmt(h.value)}</td>
                   <td>{fmt(h.costBasis)}</td>
@@ -204,10 +210,6 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
             : "No positions match. Add a holdings snapshot in Import data."}
         </p>
       )}
-      <p className="muted border-t p-4">
-        Weights use your whole portfolio. Prices come from the latest statement or sync. Amber dates are
-        missing or older than a week.
-      </p>
     </section>
   );
 }
@@ -339,12 +341,7 @@ function Allocation({ review: r }: { review: PortfolioReview }) {
   return (
     <section className="panel">
       <div className="row flex-wrap p-5">
-        <div>
-          <h2>Rebalance with new money</h2>
-          <p className="muted mt-1">
-            Model a contribution without selling. Amounts follow the size of each shortfall.
-          </p>
-        </div>
+        <h2>Rebalance with new money</h2>
         <button className="primary" onClick={() => setEdit(true)}>
           {noTargets ? "Set targets" : "Edit targets"}
         </button>
@@ -381,10 +378,7 @@ function Allocation({ review: r }: { review: PortfolioReview }) {
           <div className="row flex-wrap">
             <div>
               <h2>Exclude from new purchases</h2>
-              <p className="muted mt-1">
-                Exclusions apply only to this scenario. The shortcut skips losses estimated for current
-                holdings and recent sales.
-              </p>
+              <p className="mt-1 text-sm">Applies to this scenario only.</p>
             </div>
             {eligibleLosses.some((s) => !r.skipSymbols.includes(s)) && (
               <button className="text-link" onClick={() => skip([...r.skipSymbols, ...eligibleLosses])}>
@@ -677,7 +671,7 @@ function TaxReview({
           . This screen looks for the same ticker across loaded accounts, including retirement accounts and
           recorded reinvestments.
         </p>
-        <div className="mt-4 flex gap-3 rounded-lg bg-alert/8 p-3 text-[12px] leading-relaxed text-[#eac693]">
+        <div className="mt-4 flex gap-3 rounded-lg bg-alert/8 p-3 text-[12px] leading-relaxed text-alert">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           Unrealized losses are estimates. Check substantially identical securities, options, spousal
           accounts, future buys and automatic reinvestments. Missing activity can hide a wash sale. Verify lot
@@ -1083,7 +1077,7 @@ export function InvestmentsRoute() {
               "shrink-0 border-b-2 px-0.5 pb-3 font-medium max-[355px]:text-[11px] " +
               (tab === key
                 ? "border-accent text-accent"
-                : "border-transparent text-text-secondary hover:text-white")
+                : "border-transparent text-text-secondary hover:text-text-primary")
             }
             onClick={() => setParams({ tab: key })}
           >

@@ -26,11 +26,4 @@ export const budgetFormSchema = z.object({
 
 export type BudgetFormValues = z.infer<typeof budgetFormSchema>;
 
-/** "GENERAL_MERCHANDISE" -> "General Merchandise" */
-export function categoryLabel(category: string): string {
-  return category
-    .toLowerCase()
-    .split("_")
-    .map((w) => w[0]?.toUpperCase() + w.slice(1))
-    .join(" ");
-}
+export { categoryLabel } from "../categories";

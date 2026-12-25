@@ -8,7 +8,9 @@ import { Link } from "react-router";
 import { useContext, useState } from "react";
 import { LocalLinkContext } from "@/hooks/local-link-context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Ellipsis, Plus } from "lucide-react";
+import { AccountIcon } from "@/components/account-icon";
+import { NetWorthWidget } from "@/components/dashboard/net-worth-widget";
 import { trialLinkKinds, type TrialLinkKind, type AccountDto, type DashboardConfig } from "@fin/shared";
 import { useAccounts, useDashboardConfig, useItems } from "@/lib/queries";
 import { api } from "@/lib/api";
@@ -128,8 +130,8 @@ export function AccountsRoute() {
         <div className="flex flex-wrap gap-2">
           {trialItems && <SyncAll items={trialItems} />}
           {!trial && (
-            <Link className="btn" to="/import">
-              Add or import
+            <Link className={canLink ? "btn" : "primary"} to="/import">
+              <Plus size={16} /> Add or import
             </Link>
           )}
           {canLink && !trial && (
@@ -141,7 +143,7 @@ export function AccountsRoute() {
                 type="button"
                 disabled={starting || connecting}
                 onClick={() => connect()}
-                className="shrink-0 whitespace-nowrap rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover disabled:opacity-60"
+                className="primary"
               >
                 {connecting ? "Connecting…" : starting ? "Preparing…" : "Link bank or card"}
               </button>
@@ -151,7 +153,7 @@ export function AccountsRoute() {
       </div>
 
       {isLocal && session?.user.email === "Personal" && (
-        <div className="mb-5 rounded-xl border border-border-subtle bg-surface p-4 text-[13px] leading-relaxed text-text-secondary">
+        <div className={trial ? "panel mb-4 p-4" : "mb-4 text-[13px]"}>
           {trial ? (
             <div className="space-y-2.5">
               {unverified ? (
@@ -163,7 +165,7 @@ export function AccountsRoute() {
                   <h2 className="font-semibold text-text-primary">
                     {trialItems.length ? "Link another institution" : "Connect your accounts"}
                   </h2>
-                  {!trialItems.length && <p>Select the accounts you want to share in Plaid.</p>}
+
                   <div className="flex flex-wrap gap-2 pt-1">
                     {trialLinkKinds.map((kind) => (
                       <button
@@ -192,13 +194,9 @@ export function AccountsRoute() {
               )}
             </div>
           ) : canLink ? (
-            <>
-              To check for updates, open{" "}
-              <Link className="text-link" to="/settings?tab=connected">
-                Settings → Refresh
-              </Link>
-              .
-            </>
+            <Link className="text-link" to="/settings?tab=connected">
+              Connection settings →
+            </Link>
           ) : (
             <details>
               <summary className="cursor-pointer font-medium text-text-primary">
@@ -243,221 +241,224 @@ export function AccountsRoute() {
       ) : groups.length === 0 ? (
         <p className="text-[13px] text-text-muted">No connected accounts yet.</p>
       ) : (
-        <div className="flex flex-col gap-5">
-          {groups.map(({ item, accounts: grpAccounts }) => {
-            const statusLabel =
-              item.source !== "plaid"
-                ? item.source.toUpperCase()
-                : item.status === "good"
-                  ? "CONNECTED"
-                  : item.status === "login_required"
-                    ? "NEEDS ATTENTION"
-                    : "ERROR";
-            const isReauthing = preparingItemId === item.id || activeItemId === item.id;
-            const isCollapsed = collapsedItemIds.has(item.id);
-            const groupCurrency = grpAccounts[0]?.currency ?? "USD";
-            const groupTotal = grpAccounts
-              .filter((a) => !a.isHidden)
-              .reduce(
-                (sum, a) =>
-                  sum + (a.type === "credit" || a.type === "loan" ? -1 : 1) * Number(a.currentBalance ?? 0),
-                0,
-              );
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]">
+          {!!accounts?.length && (
+            <div className="min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1">
+              <NetWorthWidget />
+            </div>
+          )}
+          <div className="grid min-w-0 gap-4 xl:col-start-1 xl:row-start-1">
+            {groups.map(({ item, accounts: grpAccounts }) => {
+              const isReauthing = preparingItemId === item.id || activeItemId === item.id;
+              const isCollapsed = collapsedItemIds.has(item.id);
+              const groupCurrency = grpAccounts[0]?.currency ?? "USD";
+              const groupTotal = grpAccounts
+                .filter((a) => !a.isHidden)
+                .reduce(
+                  (sum, a) =>
+                    sum + (a.type === "credit" || a.type === "loan" ? -1 : 1) * Number(a.currentBalance ?? 0),
+                  0,
+                );
 
-            return (
-              <div key={item.id} className="panel overflow-hidden">
-                <div className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
-                  <button
-                    type="button"
-                    aria-expanded={!isCollapsed}
-                    onClick={() => toggleCollapsed(item.id)}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                  >
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 shrink-0 text-text-faint transition-transform",
-                        isCollapsed && "-rotate-90",
-                      )}
-                    />
-                    <span className="truncate text-[14px] font-semibold text-text-primary">
-                      {item.institutionName ?? "Institution"}
-                    </span>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-md px-2 py-[3px] text-[10.5px] font-bold tracking-[0.03em]",
-                        item.status === "good"
-                          ? "bg-success/[0.12] text-success"
-                          : "bg-alert/[0.14] text-alert",
-                      )}
+              return (
+                <div key={item.id} className="panel overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 bg-bg/60 px-4 py-3">
+                    <button
+                      type="button"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggleCollapsed(item.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
-                      {statusLabel}
-                    </span>
-                  </button>
-                  <div className="flex shrink-0 items-center gap-3.5">
-                    {grpAccounts.some((a) => !a.isHidden) &&
-                      grpAccounts.every(
-                        (a) => a.isHidden || (a.currency === groupCurrency && a.currentBalance !== null),
-                      ) && (
-                        <span className="tabular-nums text-[13px] font-semibold text-text-primary">
-                          {formatMoney(groupTotal, groupCurrency)}
-                        </span>
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 shrink-0 text-text-faint transition-transform",
+                          isCollapsed && "-rotate-90",
+                        )}
+                      />
+                      <span className="truncate text-[14px] font-semibold text-text-primary">
+                        {item.institutionName ?? "Institution"}
+                      </span>
+                      {item.status !== "good" && <span className="text-xs text-alert">Needs attention</span>}
+                    </button>
+                    <div className="flex shrink-0 items-center gap-3.5">
+                      {grpAccounts.some((a) => !a.isHidden) &&
+                        grpAccounts.every(
+                          (a) => a.isHidden || (a.currency === groupCurrency && a.currentBalance !== null),
+                        ) && (
+                          <span className="tabular-nums text-[13px] font-semibold text-text-primary">
+                            {formatMoney(groupTotal, groupCurrency)}
+                          </span>
+                        )}
+                      {canLink && item.status === "login_required" && (
+                        <button
+                          type="button"
+                          disabled={isReauthing}
+                          onClick={() => reauth(item.id)}
+                          className="shrink-0 text-[12px] font-semibold text-alert hover:text-accent disabled:opacity-60"
+                        >
+                          {isReauthing ? "Preparing…" : "Reconnect →"}
+                        </button>
                       )}
-                    {canLink && item.status === "login_required" && (
-                      <button
-                        type="button"
-                        disabled={isReauthing}
-                        onClick={() => reauth(item.id)}
-                        className="shrink-0 text-[12px] font-semibold text-alert hover:text-[#FBBF24] disabled:opacity-60"
-                      >
-                        {isReauthing ? "Preparing…" : "Reconnect →"}
-                      </button>
-                    )}
+                    </div>
                   </div>
-                </div>
 
-                <SyncProgress item={item} offline={!canLink} />
-                {item.source === "plaid" && (item.accounts > 0 || (trial && canLink)) && (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle px-5 py-3">
-                    {item.accounts > 0 && (
-                      <div className="text-xs text-text-muted">
-                        <LastUpdated value={item.lastSyncedAt} />
-                      </div>
-                    )}
-                    {trial && canLink && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                        <TrialConnectionActions item={item} />
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!isCollapsed && (
-                  <div className="flex flex-col">
-                    {grpAccounts.length === 0 ? (
-                      <p className="px-5 py-4 text-[12.5px] text-text-faint">No accounts synced yet.</p>
-                    ) : (
-                      grpAccounts.map((acc) => {
-                        const dashHidden = hiddenIds.has(acc.id);
-                        const managed = managedId === acc.id;
-                        const manageId = "manage-account-" + acc.id;
-                        return (
-                          <div key={acc.id} className="border-b px-4 py-3 last:border-b-0 sm:px-5">
-                            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-                              <div className="min-w-0">
-                                <p className="font-medium">{acc.name}</p>
-                                <p className="muted">
-                                  {[
-                                    acc.subtype,
-                                    acc.mask && "•••• " + acc.mask,
-                                    acc.isHidden && "Excluded from totals",
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                                <span className="font-semibold tabular-nums">
+                  <SyncProgress item={item} offline={!canLink} />
+                  {item.source === "plaid" && (item.accounts > 0 || (trial && canLink)) && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle px-5 py-3">
+                      {item.accounts > 0 && (
+                        <div className="text-xs text-text-muted">
+                          <LastUpdated value={item.lastSyncedAt} />
+                        </div>
+                      )}
+                      {trial && canLink && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                          <TrialConnectionActions item={item} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {!isCollapsed && (
+                    <div className="flex flex-col">
+                      {grpAccounts.length === 0 ? (
+                        <p className="px-5 py-4 text-[12.5px] text-text-faint">No accounts synced yet.</p>
+                      ) : (
+                        grpAccounts.map((acc) => {
+                          const dashHidden = hiddenIds.has(acc.id);
+                          const managed = managedId === acc.id;
+                          const manageId = "manage-account-" + acc.id;
+                          return (
+                            <div key={acc.id} className="border-b px-4 py-3 last:border-b-0 sm:px-5">
+                              <div className="row gap-2">
+                                <Link
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 hover:text-accent"
+                                  to={
+                                    (acc.type === "investment"
+                                      ? "/investments?account="
+                                      : "/transactions?account=") + acc.id
+                                  }
+                                >
+                                  <AccountIcon account={acc} />
+                                  <span className="min-w-0">
+                                    <span className="block truncate font-medium">{acc.name}</span>
+                                    {acc.mask && (
+                                      <span className="block text-xs text-text-secondary">•• {acc.mask}</span>
+                                    )}
+                                    {acc.isHidden && (
+                                      <span className="text-xs text-alert">Excluded from totals</span>
+                                    )}
+                                  </span>
+                                </Link>
+                                <span className="font-semibold">
                                   {acc.currentBalance == null
                                     ? "—"
-                                    : formatMoney(acc.currentBalance, acc.currency)}
+                                    : formatMoney(
+                                        (["credit", "loan"].includes(acc.type) ? -1 : 1) *
+                                          Number(acc.currentBalance),
+                                        acc.currency,
+                                      )}
                                 </span>
+                                <button
+                                  type="button"
+                                  className="icon-btn size-8 min-h-8"
+                                  aria-label={"Manage " + acc.name}
+                                  title={"Manage " + acc.name}
+                                  aria-controls={manageId}
+                                  aria-expanded={managed}
+                                  onClick={() => setManagedId(managed ? undefined : acc.id)}
+                                >
+                                  <Ellipsis size={18} />
+                                </button>
+                              </div>
+                              {trial &&
+                                acc.source === "plaid" &&
+                                acc.currency === "USD" &&
+                                ["credit", "depository", "investment"].includes(acc.type) && (
+                                  <button
+                                    type="button"
+                                    className="text-link mb-1 mt-2 text-[12px]"
+                                    aria-label={"Add history for " + acc.name}
+                                    onClick={() => setFile({ id: acc.id, balances: false })}
+                                  >
+                                    Add history
+                                  </button>
+                                )}
+                              <div
+                                id={manageId}
+                                hidden={!managed}
+                                className={cn(
+                                  "mt-3 flex-wrap items-center gap-3 border-t pt-3",
+                                  managed && "flex",
+                                )}
+                              >
                                 {acc.source === "import" && (
                                   <Link className="text-link" to={"/import?account=" + acc.id}>
                                     Update or import
                                   </Link>
                                 )}
-                                {trial &&
-                                  acc.source === "plaid" &&
-                                  acc.currency === "USD" &&
-                                  ["credit", "depository", "investment"].includes(acc.type) && (
-                                    <button
-                                      type="button"
-                                      className="text-link text-[12px]"
-                                      aria-label={"Add history for " + acc.name}
-                                      onClick={() => setFile({ id: acc.id, balances: false })}
-                                    >
-                                      Add history
-                                    </button>
-                                  )}
+                                <button
+                                  className="btn !py-1.5"
+                                  type="button"
+                                  onClick={() => setRenaming(acc)}
+                                >
+                                  Rename
+                                </button>
+                                {trial && localLink && item.source === "plaid" && item.accounts > 1 && (
+                                  <button
+                                    type="button"
+                                    className="btn !py-1.5 hover:text-danger"
+                                    disabled={localLink.starting || localLink.connecting}
+                                    aria-label={`Disconnect ${acc.name} in Plaid`}
+                                    onClick={() =>
+                                      void localLink.manageAccounts(item.id, {
+                                        id: acc.id,
+                                        label: acc.name + (acc.mask ? " · ••" + acc.mask : ""),
+                                      })
+                                    }
+                                  >
+                                    Disconnect in Plaid
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  className="btn !gap-1 !px-2 !py-1"
-                                  aria-label={"Manage " + acc.name}
-                                  aria-controls={manageId}
-                                  aria-expanded={managed}
-                                  onClick={() => setManagedId(managed ? undefined : acc.id)}
+                                  title="Toggle dashboard card visibility"
+                                  onClick={() => toggleDashboardHide(acc.id)}
+                                  className="btn !py-1.5"
                                 >
-                                  Manage{" "}
-                                  <ChevronDown size={13} className={managed ? "rotate-180" : undefined} />
+                                  {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
                                 </button>
+                                <div className="flex items-center gap-2 text-text-muted">
+                                  <span>Exclude from totals</span>
+                                  <button
+                                    type="button"
+                                    aria-label={"Exclude " + acc.name + " from totals"}
+                                    role="switch"
+                                    aria-checked={acc.isHidden}
+                                    title="Toggle exclusion from totals"
+                                    onClick={() =>
+                                      toggleHiddenMutation.mutate({ id: acc.id, isHidden: !acc.isHidden })
+                                    }
+                                    className={cn(
+                                      "relative h-[19px] w-[34px] shrink-0 rounded-full transition-colors",
+                                      acc.isHidden ? "bg-danger" : "bg-text-muted",
+                                    )}
+                                  >
+                                    <span
+                                      className="absolute top-0.5 h-[15px] w-[15px] rounded-full bg-white transition-[left]"
+                                      style={{ left: acc.isHidden ? 17 : 2 }}
+                                    />
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                            <div
-                              id={manageId}
-                              hidden={!managed}
-                              className={cn(
-                                "mt-3 flex-wrap items-center gap-3 border-t pt-3",
-                                managed && "flex",
-                              )}
-                            >
-                              <button className="btn !py-1.5" type="button" onClick={() => setRenaming(acc)}>
-                                Rename
-                              </button>
-                              {trial && localLink && item.source === "plaid" && item.accounts > 1 && (
-                                <button
-                                  type="button"
-                                  className="btn !py-1.5 hover:text-danger"
-                                  disabled={localLink.starting || localLink.connecting}
-                                  aria-label={`Disconnect ${acc.name} in Plaid`}
-                                  onClick={() =>
-                                    void localLink.manageAccounts(item.id, {
-                                      id: acc.id,
-                                      label: acc.name + (acc.mask ? " · ••" + acc.mask : ""),
-                                    })
-                                  }
-                                >
-                                  Disconnect in Plaid
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                title="Toggle dashboard card visibility"
-                                onClick={() => toggleDashboardHide(acc.id)}
-                                className="btn !py-1.5"
-                              >
-                                {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
-                              </button>
-                              <div className="flex items-center gap-2 text-text-muted">
-                                <span>Exclude from totals</span>
-                                <button
-                                  type="button"
-                                  aria-label={"Exclude " + acc.name + " from totals"}
-                                  role="switch"
-                                  aria-checked={acc.isHidden}
-                                  title="Toggle exclusion from totals"
-                                  onClick={() =>
-                                    toggleHiddenMutation.mutate({ id: acc.id, isHidden: !acc.isHidden })
-                                  }
-                                  className={cn(
-                                    "relative h-[19px] w-[34px] shrink-0 rounded-full transition-colors",
-                                    acc.isHidden ? "bg-danger/35" : "bg-white/10",
-                                  )}
-                                >
-                                  <span
-                                    className="absolute top-0.5 h-[15px] w-[15px] rounded-full bg-text-primary transition-[left]"
-                                    style={{ left: acc.isHidden ? 17 : 2 }}
-                                  />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
