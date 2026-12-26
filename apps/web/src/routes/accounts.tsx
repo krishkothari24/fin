@@ -1,3 +1,4 @@
+import {AccountSummary, ConnectBankRow} from "@/ios/account-summary";
 import {DeviceContext} from "@/ios/context";
 import { LastUpdated, SyncProgress } from "@/components/sync-progress";
 import { SyncAll } from "@/components/sync-all";
@@ -5,7 +6,7 @@ import { HistoryCoveragePanel } from "@/components/history-coverage";
 import { FileForm } from "./import";
 import { TrialConnectionActions } from "@/components/trial-connection-actions";
 import { isLocal } from "@/lib/local";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useContext, useState } from "react";
 import { LocalLinkContext } from "@/hooks/local-link-context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -52,6 +53,8 @@ export function AccountsRoute() {
   const { data: items, isLoading: itemsLoading } = useItems();
   const { data: accounts, isLoading: accountsLoading } = useAccounts();
   const phone = import.meta.env.MODE === "ios";
+  const [params] = useSearchParams();
+  const historyFirst = !phone || params.get("history") === "1";
   const trial = !!session?.user.localTrial;
   const localLink = useContext(LocalLinkContext);
   const trialItems = trial ? items?.filter((item) => item.source === "plaid") : undefined;
@@ -125,6 +128,13 @@ export function AccountsRoute() {
   }));
 
   const isLoading = itemsLoading || accountsLoading;
+  const coverage = !!accounts?.length && (
+    <HistoryCoveragePanel
+      accounts={accounts}
+      trial={trial || phone}
+      onImport={(id, balances) => setFile({ id, balances })}
+    />
+  );
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
@@ -155,9 +165,10 @@ export function AccountsRoute() {
         </div>
       </div>
 
+      {phone && !!accounts?.length && <AccountSummary/>}
       {(device?.personal || (isLocal && session?.user.email === "Personal")) && (
         <div className={trial ? "panel mb-4 p-4" : "mb-4 text-[13px]"}>
-          {phone ? <Link className="btn" to="/settings?tab=connected">Bank sync and connections</Link> : trial ? (
+          {phone ? <ConnectBankRow/> : trial ? (
             <div className="space-y-2.5">
               {unverified ? (
                 <p className="text-alert">
@@ -228,13 +239,7 @@ export function AccountsRoute() {
           )}
         </div>
       )}
-      {!!accounts?.length && (
-        <HistoryCoveragePanel
-          accounts={accounts}
-          trial={trial || phone}
-          onImport={(id, balances) => setFile({ id, balances })}
-        />
-      )}
+      {historyFirst && coverage}
       {isLoading ? (
         <div className="flex flex-col gap-5">
           {Array.from({ length: 2 }).map((_, i) => (
@@ -245,7 +250,7 @@ export function AccountsRoute() {
         <p className="text-[13px] text-text-muted">No connected accounts yet.</p>
       ) : (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]">
-          {!!accounts?.length && (
+          {!phone && !!accounts?.length && (
             <div className="min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1">
               <NetWorthWidget />
             </div>
@@ -264,7 +269,7 @@ export function AccountsRoute() {
                 );
 
               return (
-                <div key={item.id} className="panel overflow-hidden">
+                <div key={item.id} className="panel overflow-hidden account-institution">
                   <div className="flex items-center justify-between gap-3 bg-bg/60 px-4 py-3">
                     <button
                       type="button"
@@ -305,7 +310,7 @@ export function AccountsRoute() {
                     </div>
                   </div>
 
-                  <SyncProgress item={item} offline={!canLink} />
+                  <SyncProgress item={item} offline={!phone && !canLink} />
                   {item.source === "plaid" && (item.accounts > 0 || (trial && canLink)) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle px-5 py-3">
                       {item.accounts > 0 && (
@@ -465,6 +470,7 @@ export function AccountsRoute() {
         </div>
       )}
 
+      {!historyFirst && coverage && <div className="mt-4">{coverage}</div>}
       {history && (
         <Modal
           open

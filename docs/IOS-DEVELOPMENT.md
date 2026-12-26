@@ -1,5 +1,15 @@
 # Fin for iPhone development
 
+## iPhone interface
+
+Choose **Explore sample data** on the sign-in or unlock screen to preview Fin without using a bank connection. The sample resets when you leave. Home opens with net worth and cash flow for new profiles. Existing layouts keep their saved widget order and visibility.
+
+- Drag across the chart to inspect a balance. Use the sliders icon on Home to reorder widgets or change the starting date range.
+- Tap **Activity** for transactions. Tap **More** for reports, planning, imports and settings. Swipe down on the header or use the close button to dismiss it.
+- Signed-in users can open **More → Settings → Backup & restore** to save or restore an encrypted copy. The first-account screen links to the same restore form.
+
+For a focused visual check, run the [login smoke check](#login-smoke-check) command with `-only-testing:FinUITests/FinUITests/testPhoneInterface` on a disposable simulator. It captures six screens using sample accounts and an isolated test login. After `pnpm ios:sync`, `node --test --test-name-pattern='sample workspace navigation' tests/ios-device.mjs` checks the bundled phone routes at three viewport sizes.
+
 ## Google login and profile isolation
 
 The native app uses the existing Fin Supabase project for Google sign-in. The system authentication sheet returns a one-time code to the originating app. The app exchanges the code with PKCE, stores the resulting session in the device-only Keychain and uses device authentication before opening any personal data.
@@ -16,7 +26,7 @@ Fin’s [Supabase URL Configuration](https://supabase.com/dashboard/project/mzpn
 Google's OAuth client continues to use the Supabase callback. The app-specific URLs belong in Supabase. See [native redirects](https://supabase.com/docs/guides/auth/native-mobile-deep-linking) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
 
 - Every signed-in Supabase UUID has its own protected SQLite file under the project directory. Local financial records stay on that iPhone. The common internal profile ID in a portable backup is scoped to one file.
-- **Lock workspace** closes the account data, invalidates the unlock identifier and keeps the sign-in. The app also locks on backgrounding or after five minutes of inactivity. Previously signed-in users can open saved data offline with the device passcode.
+- **Lock Fin** closes the account data, invalidates the unlock identifier and keeps the sign-in. The app also locks on backgrounding or after five minutes of inactivity. Previously signed-in users can open saved data offline with the device passcode.
 - **Sign out** in Profile, or **Sign out to switch accounts** on the lock screen, removes the local credentials, requests revocation for this device and retains that profile's data. On a shared phone sign out before handing it over. Anyone who can unlock the device can reopen the current signed-in profile.
 - Existing unassigned `personal.sqlite` data and the old device-wide Mac pairing are never adopted by the first Google user. Standalone sync is limited to Plaid Sandbox. Restoring a password-protected file is an explicit per-profile action.
 - Accounts with a verified Supabase second factor are blocked pending native second-factor support. This is separate from Google's own two-step verification.

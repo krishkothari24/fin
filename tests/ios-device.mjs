@@ -255,25 +255,26 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
 test("sample workspace navigation fits a small phone, dark portrait and landscape",async t=>{
   await browserTest(t,async open=>{
     const pages=[
-      ["Overview"],["Accounts"],["Transactions"],["Cash flow"],["Investments"],["Bills & subscriptions"],
-      ["Monthly report","Reports"],["Monthly close","Reports"],["Net worth","Reports"],["Spending","Reports"],
-      ["Cash forecast","Planning"],["Budgets","Planning"],["Goals","Planning"],["Liabilities","Planning"],
-      ["Manual assets","Planning"],["Ask Fin"],["Settings"]
+      "Overview","Accounts","Transactions","Cash flow","Investments","Bills & subscriptions",
+      "Monthly report","Monthly close","Net worth","Spending","Cash forecast","Budgets","Goals",
+      "Liabilities","Manual assets","Ask Fin","Settings"
     ];
     for(const width of [320,390,690]){
       const page=await open(width);
-      await page.getByText("Explore sample workspace").click();
+      await page.getByText("Explore sample data").click();
       await page.getByText("Net cash flow",{exact:true}).first().waitFor();
-      for(const [name,menu] of pages){
+      for(const name of pages){
+        let route="/";
         if(name!=="Overview"){
           await page.getByRole("button",{name:"Open navigation"}).click();
           const nav=page.getByRole("dialog");
           const link=nav.getByRole("link",{name,exact:true});
-          if(menu&&!(await link.isVisible()))await nav.getByRole("button",{name:menu,exact:true}).click();
+          route=await link.getAttribute("href");
           await link.click({timeout:5000});
           await nav.waitFor({state:"hidden"});
         }
-        await page.locator("main h1").first().waitFor({timeout:10000});
+        // The previous heading can still be visible while a lazy route loads.
+        await page.locator(`main [data-route="${route}"] h1`).first().waitFor({timeout:10000});
         // Wait for charts and asynchronously loaded values before measuring.
         await page.waitForTimeout(300);
         const state=await page.evaluate(()=>{

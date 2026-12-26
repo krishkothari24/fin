@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router";
 import { FileUp } from "lucide-react";
 import { useNetWorth, useAccounts, useManualAssets } from "@/lib/queries";
 import { NetWorthWidget } from "@/components/dashboard/net-worth-widget";
 import { formatDate, money, monthName } from "@/lib/format";
+
+const PhoneWorth=lazy(()=>import("@/ios/worth").then(m=>({default:m.Worth})));
 
 export function NetWorthRoute() {
   const { data, isError, refetch } = useNetWorth(true);
@@ -62,8 +64,8 @@ export function NetWorthRoute() {
       ) : (
         <>
           <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
-            <div className="min-h-[355px] min-w-0">
-              <NetWorthWidget expanded />
+            <div className={import.meta.env.MODE==="ios" ? "min-w-0" : "min-h-[355px] min-w-0"}>
+              {import.meta.env.MODE==="ios" ? <Suspense><PhoneWorth expanded/></Suspense> : <NetWorthWidget expanded />}
             </div>
             <section className="panel p-5">
               <h2>Current balances</h2>

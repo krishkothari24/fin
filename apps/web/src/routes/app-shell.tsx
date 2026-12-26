@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore } from "react";
 import type { ContributionScenario } from "@fin/shared";
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { Navigate, Outlet, useLocation, Link, NavLink } from "react-router";
@@ -9,6 +9,8 @@ import { Sidebar, Brand, ProfileControl, AlertsLink } from "@/components/layout/
 import { StatusBanner } from "@/components/layout/status-banner";
 import { LocalLinkProvider } from "@/providers/local-link-provider";
 import { isLocal } from "@/lib/local";
+
+const PhoneFrame = lazy(()=>import("@/ios/navigation").then(m=>({default:m.PhoneFrame})));
 
 const failedActive = (query: Query) => query.isActive() && query.state.status === "error";
 function LoadError() {
@@ -49,6 +51,13 @@ function Workspace() {
 
   const [scenario, setScenario] = useState<ContributionScenario>({ contribution: "0", skipSymbols: [] });
   const { session } = useAuth();
+  if(import.meta.env.MODE==="ios"){
+    return <PhoneFrame notices={<><StatusBanner/><LoadError/></>}>
+      <Suspense fallback={<div className="phone-loading" role="status">Opening…</div>}>
+        <Outlet context={{scenario,setScenario}}/>
+      </Suspense>
+    </PhoneFrame>;
+  }
   return (
     <div className="workspace flex h-dvh overflow-hidden">
       <div className="hidden lg:block">

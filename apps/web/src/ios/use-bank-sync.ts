@@ -20,7 +20,7 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
 
   const service = useCallback(
     async (action: string, input: unknown = {}) => {
-      if (!bridge) throw Error("Unlock your workspace first.");
+      if (!bridge) throw Error("Unlock Fin first.");
       const { payload } = await bridge.service({
         action,
         payload: JSON.stringify(input),

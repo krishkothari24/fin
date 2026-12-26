@@ -12,11 +12,11 @@ import { UpdateDashboardConfigDto } from "./dto/update-dashboard-config.dto";
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getConfig(userId: string): Promise<DashboardConfig> {
+  async getConfig(userId: string, defaults: DashboardConfig = DEFAULT_DASHBOARD_CONFIG): Promise<DashboardConfig> {
     const row = await this.prisma.dashboardConfig.findUnique({ where: { userId } });
     const stored = row?.config as unknown as Partial<DashboardConfig> | undefined;
     // Fall back to defaults if there's no row or the blob is malformed/empty.
-    if (!stored || !Array.isArray(stored.widgets)) return DEFAULT_DASHBOARD_CONFIG;
+    if (!stored || !Array.isArray(stored.widgets)) return defaults;
     return stored as DashboardConfig;
   }
 

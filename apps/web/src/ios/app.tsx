@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ArrowRight, LockKeyhole, Wallet } from "lucide-react";
+import { Welcome } from "./welcome";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext } from "@/hooks/use-auth";
-import { GoogleIcon } from "@/components/google-icon";
 import { ToastProvider } from "@/providers/toast-provider";
 import { setDeviceRequest } from "@/lib/api";
 import { useBankSync } from "./use-bank-sync";
@@ -78,7 +77,7 @@ export function App() {
   async function open(mode:"google"|"unlock"|"sample"){
     if(busy)return;
     const current=++generation.current;
-    setBusy(mode==="google"?"Signing in…":"Opening Fin…");
+    setBusy(mode==="google"?"Signing in…":mode==="sample"?"Opening sample data…":"Opening Fin…");
     setError("");
     let identity:Unlock|undefined;
     try{
@@ -145,35 +144,6 @@ export function App() {
       </AuthContext.Provider>
     </QueryClientProvider>;
   }
-  return <main className="ios-shell">
-    <header className="ios-header">
-      <img src="/favicon.svg" width="36" height="36" alt="" />
-      <span>Fin</span>
-    </header>
-    <section className="ios-welcome" aria-labelledby="welcome-title">
-      <h1 id="welcome-title">{signedIn?"Welcome back":"Welcome to Fin"}</h1>
-      <p>{!native?"Explore balances and recent activity with sample data.":
-        signedIn?"Use Face ID or your iPhone passcode to open your accounts.":
-        "Sign in or create your account with Google. Your financial history stays on this iPhone."}</p>
-      {native&&signedIn===false&&
-        <button type="button" className="ios-open-sample ios-google" disabled={!!busy} onClick={()=>void open("google")}>
-          <GoogleIcon /> Continue with Google
-        </button>}
-      {native&&signedIn&&
-        <button className="ios-open-sample" type="button" disabled={!!busy} onClick={()=>void open("unlock")}>
-          <LockKeyhole size={21} aria-hidden="true" />
-          <span>Unlock personal workspace</span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </button>}
-      <button className="ios-open-sample ios-preview" type="button" disabled={!!busy} onClick={()=>void open("sample")}>
-        <Wallet size={21} aria-hidden="true" />
-        <span>Explore sample workspace</span>
-        <ArrowRight size={18} aria-hidden="true" />
-      </button>
-      {native&&signedIn&&<button className="ios-switch" disabled={!!busy} type="button" onClick={()=>void signOutAccount()}>Sign out to switch accounts</button>}
-      {busy&&<p role="status">{busy}</p>}
-      {error&&<p role="alert" className="ios-error">{error}</p>}
-      {native&&signedIn===undefined&&error&&<button type="button" className="btn" onClick={()=>{setError("");void checkLogin()}}>Try again</button>}
-    </section>
-  </main>;
+  return <Welcome native={native} signedIn={signedIn} busy={busy} error={error}
+    open={open} signOut={signOutAccount} retry={()=>{setError("");void checkLogin()}}/>;
 }

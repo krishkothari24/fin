@@ -1,6 +1,7 @@
 // In-process counterpart of the read and edit controllers. No HTTP, credentials,
 // arbitrary SQL or caller-selected identity is exposed to the UI.
 import "reflect-metadata";
+import { DEFAULT_DASHBOARD_CONFIG, type WidgetId } from "@fin/shared";
 import { plainToInstance } from "class-transformer";
 import { validateSync } from "class-validator";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
@@ -59,6 +60,17 @@ const chat = z.object({
   previous:planSchema.optional(), history:z.array(planSchema).max(6).optional()
 });
 
+// Only unsaved layouts use the phone order. Imported and customized layouts
+// keep the exact order and visibility chosen by the owner.
+const first: WidgetId[] = ["net_worth", "cash_flow", "recent_transactions", "accounts"];
+const phoneDefaults = {
+  ...DEFAULT_DASHBOARD_CONFIG,
+  defaultRangeDays: 183,
+  widgets: DEFAULT_DASHBOARD_CONFIG.widgets.map(w => ({
+    ...w, order: first.includes(w.id) ? first.indexOf(w.id) : w.order,
+  })),
+};
+
 export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"turn">) {
   const accounts = new AccountsService(db);
   const dashboard = new DashboardService(db);
@@ -101,7 +113,7 @@ export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"
       case "accounts":
         if(id==="history-coverage") return accounts.coverage(uid,true);
         return read ? accounts.list(uid) : accounts.update(uid,id,checked(UpdateAccountDto,input));
-      case "dashboard": return read ? dashboard.getConfig(uid) : dashboard.putConfig(uid,checked(UpdateDashboardConfigDto,input));
+      case "dashboard": return read ? dashboard.getConfig(uid,phoneDefaults) : dashboard.putConfig(uid,checked(UpdateDashboardConfigDto,input));
       case "alerts": return read ? alerts.list(uid) : alerts.save(uid,input);
       case "aggregations":
         switch(id) {

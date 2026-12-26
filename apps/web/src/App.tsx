@@ -6,7 +6,9 @@ import { LocalLogin } from "@/routes/local-login";
 import { MemoryRouter, BrowserRouter, Routes, Route, Link } from "react-router";
 const SignInRoute = lazy(() => import("@/routes/sign-in").then((m) => ({ default: m.SignInRoute })));
 import { AppShell } from "@/routes/app-shell";
-const DashboardRoute = lazy(() => import("@/routes/dashboard").then((m) => ({ default: m.DashboardRoute })));
+const DashboardRoute = import.meta.env.MODE === "ios"
+  ? lazy(() => import("@/ios/home"))
+  : lazy(() => import("@/routes/dashboard").then((m) => ({ default: m.DashboardRoute })));
 const AccountsRoute = lazy(() => import("@/routes/accounts").then((m) => ({ default: m.AccountsRoute })));
 const TransactionsRoute = lazy(() =>
   import("@/routes/transactions").then((m) => ({ default: m.TransactionsRoute })),

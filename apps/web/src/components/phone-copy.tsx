@@ -31,13 +31,13 @@ export function PhoneCopy({workspace}:{workspace?:Workspace}){
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);
       }
       form.reset();
-    }catch(e){setError(e instanceof Error?e.message:"Couldn’t export your ledger.");}
+    }catch(e){setError(e instanceof Error?e.message:"Couldn’t save your backup.");}
     finally{setBusy(false);}
   }
   return <form onSubmit={save} className="panel grid gap-3 p-4">
     <h2>{workspace?"Encrypted backup":"Transfer to iPhone"}</h2>
     <p>Save your accounts, transactions, notes and settings. Bank credentials stay out of the file. Keep the password separately. Fin cannot recover it.</p>
-    {!workspace&&<p>Move the .finphone file to Files on your iPhone. Unlock Fin and open Settings → Profile → Restore. This creates a separate copy.</p>}
+    {!workspace&&<p>Move the .finphone file to Files on your iPhone. Unlock Fin and open More → Settings → Backup &amp; restore. This creates a separate copy.</p>}
     <label>Backup password<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={256} placeholder="At least 12 characters" className="input mt-1 w-full"/></label>
     <label>Repeat password<input name="confirm" type="password" autoComplete="new-password" required className="input mt-1 w-full"/></label>
     <button className="primary" disabled={busy}>{busy?"Encrypting…":"Save encrypted copy"}</button>

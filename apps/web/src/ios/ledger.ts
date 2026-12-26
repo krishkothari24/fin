@@ -34,7 +34,7 @@ export const ledger = registerPlugin<FinLedger>("FinLedger");
 export function workspaceError(error: unknown): string {
   return error instanceof Error
     ? error.message
-    : "Fin couldn’t open the workspace. Try again.";
+    : "Fin couldn’t open your accounts. Try again.";
 }
 
 // Capture one unlock for the lifetime of this in-memory workspace. Never give a

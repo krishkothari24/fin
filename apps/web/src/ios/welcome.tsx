@@ -1,0 +1,117 @@
+import { ArrowRight, LoaderCircle, ScanFace, LockKeyhole } from "lucide-react";
+import { GoogleIcon } from "@/components/google-icon";
+import { FinBrand } from "./brand";
+import harbor from "./assets/harbor.png";
+
+type Props = {
+  native: boolean;
+  signedIn?: boolean;
+  busy: string;
+  error: string;
+  open: (mode: "google" | "unlock" | "sample") => Promise<void>;
+  signOut: () => Promise<void>;
+  retry: () => void;
+};
+
+export function Welcome({ native, signedIn, busy, error, open, signOut, retry }: Props) {
+  const checking = native && signedIn === undefined;
+  const sample = busy === "Opening sample data…";
+  return (
+    <main className="fin-gate" aria-labelledby="welcome-title">
+      <div className="fin-illustration">
+        <img className="fin-harbor" fetchPriority="high" src={harbor} alt="" />
+        <FinBrand />
+      </div>
+      <div className="fin-entry">
+        <section className="fin-intro">
+          <h1 id="welcome-title">
+            {signedIn ? (
+              "Welcome back"
+            ) : (
+              <>
+                Your money, <em>in focus.</em>
+              </>
+            )}
+          </h1>
+          <p>
+            {signedIn
+              ? "Use Face ID or your iPhone passcode to pick up where you left off."
+              : native
+                ? "See your accounts, spending, and goals in one place."
+                : "Take a look around Fin with sample accounts and transactions."}
+          </p>
+        </section>
+        <div className="fin-choices">
+          {error && (
+            <p className="fin-entry-error" role="alert">
+              {error}
+            </p>
+          )}
+          {checking &&
+            (error ? (
+              <button type="button" className="fin-key" onClick={retry}>
+                Try again
+              </button>
+            ) : (
+              <div className="fin-wait" role="status">
+                <LoaderCircle className="fin-spin" aria-hidden />
+                Opening Fin…
+              </div>
+            ))}
+          {native && signedIn === false && (
+            <button
+              className="fin-key fin-google"
+              disabled={!!busy}
+              type="button"
+              onClick={() => void open("google")}
+            >
+              {busy && !sample ? <LoaderCircle className="fin-spin" aria-hidden /> : <GoogleIcon />}
+              Continue with Google
+            </button>
+          )}
+          {native && signedIn && (
+            <button className="fin-key" disabled={!!busy} type="button" onClick={() => void open("unlock")}>
+              {busy && !sample ? (
+                <LoaderCircle className="fin-spin" aria-hidden />
+              ) : (
+                <ScanFace size={22} aria-hidden />
+              )}{" "}
+              Unlock Fin
+            </button>
+          )}
+          <button
+            className={native ? "fin-demo" : "fin-key"}
+            disabled={!!busy}
+            type="button"
+            onClick={() => void open("sample")}
+          >
+            {sample && <LoaderCircle className="fin-spin" aria-hidden />}
+            Explore sample data <ArrowRight size={17} aria-hidden />
+          </button>
+          {busy && (
+            <span className="sr-only" role="status">
+              {busy}
+            </span>
+          )}
+        </div>
+        {native &&
+          (signedIn ? (
+            <button
+              className="fin-switch"
+              type="button"
+              aria-label="Sign out to switch accounts"
+              disabled={!!busy}
+              onClick={() => void signOut()}
+            >
+              Sign out to switch accounts
+            </button>
+          ) : (
+            <p className="fin-privacy">
+              <LockKeyhole size={13} aria-hidden />
+              Your history stays on this iPhone
+            </p>
+          ))}
+      </div>
+    </main>
+  );
+}

@@ -6,7 +6,7 @@ final class FinUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let sample = app.buttons["Explore sample workspace"]
+        let sample = app.buttons["Explore sample data"]
         XCTAssertTrue(sample.waitForExistence(timeout: 15))
         sample.tap()
         XCTAssertTrue(app.staticTexts["Net cash flow"].firstMatch.waitForExistence(timeout: 35))
@@ -25,7 +25,7 @@ final class FinUITests: XCTestCase {
     #if targetEnvironment(simulator)
     @MainActor
     private func unlockTestLedger(_ app: XCUIApplication) throws {
-        let unlock = app.buttons["Unlock personal workspace"]
+        let unlock = app.buttons["Unlock Fin"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 25))
         unlock.tap()
         try enterPasscode(app)
@@ -94,6 +94,64 @@ final class FinUITests: XCTestCase {
     #endif
 
     #if FIN_LOGIN_FIXTURES && DEBUG
+    // Captures only sample data and a new, isolated test identity.
+    @MainActor
+    func testPhoneInterface() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.hasPrefix("Fin QA ") == true else {
+            throw XCTSkip("Use a disposable Fin QA simulator.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["FIN_FIXTURE_IDS"] = UUID().uuidString
+        app.launch()
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        let change = app.buttons["Sign out to switch accounts"]
+        let google = app.buttons["Continue with Google"]
+        if change.waitForExistence(timeout: 2) { change.tap() }
+        XCTAssertTrue(google.waitForExistence(timeout: 15))
+        capture("SignIn")
+        app.buttons["Explore sample data"].tap()
+        let summary = app.staticTexts["Net cash flow"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 35), app.debugDescription)
+        let range = app.descendants(matching: .any)["1 month"].firstMatch
+        XCTAssertTrue(range.waitForExistence(timeout: 5))
+        capture("Home")
+        range.tap()
+        let customize = app.links["Customize home"].firstMatch
+        XCTAssertTrue(customize.waitForExistence(timeout: 5))
+        customize.tap()
+        let move = app.buttons["Move Cash Flow up"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 8), app.debugDescription)
+        capture("Customize")
+        move.tap()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"),
+                                                object: app.buttons["Move Net Worth up"].firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed)
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 8))
+        app.links["Accounts"].firstMatch.tap()
+        XCTAssertTrue(app.links["Add or import"].waitForExistence(timeout: 12))
+        let institution = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Chase")).firstMatch
+        XCTAssertTrue(institution.waitForExistence(timeout: 8))
+        capture("Accounts")
+        app.buttons["Leave sample"].firstMatch.tap()
+        XCTAssertTrue(google.waitForExistence(timeout: 10))
+        google.tap()
+        try enterPasscode(app)
+        XCTAssertTrue(app.buttons["Connect test bank"].waitForExistence(timeout: 15))
+        capture("FirstAccount")
+        app.buttons["Lock Fin"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unlock Fin"].waitForExistence(timeout: 10))
+        capture("Unlock")
+        change.tap()
+        XCTAssertTrue(google.waitForExistence(timeout: 10))
+    }
+
     @MainActor
     func testSandboxLinkSheet() throws {
         guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.hasPrefix("Fin QA ") == true else {
@@ -248,7 +306,7 @@ final class FinUITests: XCTestCase {
         addAccount(app, "Fixture checking", "4321.09")
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(app.buttons["Unlock personal workspace"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Unlock Fin"].waitForExistence(timeout: 10), app.debugDescription)
         app.terminate()
         app.launch()
         try unlockTestLedger(app)

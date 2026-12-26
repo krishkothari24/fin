@@ -10,7 +10,7 @@ export function CategoryIcon({ category, size = 30 }: { category: string; size?:
         width: size,
         height: size,
         background: color + "1c",
-        color: "color-mix(in srgb, " + color + " 78%, #17272c)",
+        color: "color-mix(in srgb, " + color + " var(--category-tint, 78%, #17272c))",
       }}
     >
       <Icon size={Math.round(size * 0.54)} strokeWidth={1.9} />

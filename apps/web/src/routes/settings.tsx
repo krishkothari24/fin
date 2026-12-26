@@ -1,3 +1,5 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { chartRanges } from "@/ios/chart-ranges";
 import { IPhonePairing } from "@/components/iphone-pairing";
 import { AiSettings } from "@/components/ai-settings";
 import { MemoryTab } from "@/components/advisor-memory";
@@ -65,6 +67,22 @@ export function SettingsRoute() {
     ? params.get("tab")
     : "dashboard";
   const setTab = (tab: SettingsTab) => change({ tab });
+  if (phone) {
+    const titles = {
+      dashboard:"Customize home", connected:"Bank connections", profile:"Profile",
+      restore:"Backup & restore", alerts:"Alerts", assistant:"AI & memory",
+    };
+    const key = params.get("tab");
+    const section = key && Object.hasOwn(titles,key) ? key as keyof typeof titles : null;
+    return <div className="phone-settings">
+      <h1>{section ? titles[section] : "Settings"}</h1>
+      {section==="dashboard" ? <DashboardTab/> : section==="alerts" ? <AlertsTab/> :
+        <Suspense fallback={<div className="phone-loading">Opening…</div>}>
+          <DeviceSettings tab={section??"index"}/>
+          {section==="assistant" && <MemoryTab/>}
+        </Suspense>}
+    </div>;
+  }
 
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:gap-7">
@@ -101,7 +119,7 @@ export function SettingsRoute() {
         {tab === "alerts" && <AlertsTab />}
         {tab === "assistant" && (
           <div className="space-y-5">
-            {phone ? <Suspense><DeviceSettings tab="assistant"/></Suspense> : session?.user.localTrial ? (
+            {session?.user.localTrial ? (
               <div className="panel space-y-2 p-4">
                 <h3 className="font-semibold">Private answers on this Mac</h3>
                 <p>
@@ -120,7 +138,7 @@ export function SettingsRoute() {
             <MemoryTab />
           </div>
         )}
-        {(tab==="connected"||tab==="profile") && (phone ? <Suspense fallback="Opening settings…"><DeviceSettings key={tab} tab={tab}/></Suspense> :
+        {(tab==="connected"||tab==="profile") && (
           <div className="grid gap-4">
             {tab==="connected"?<ConnectedAccountsTab/>:<ProfileTab/>}
             {isLocal && session?.user.email==="Personal" && session.user.localPlaid!=="sandbox" && <PhoneCopy/>}
@@ -160,6 +178,10 @@ function DashboardTab() {
   }
 
   const sorted = config.widgets.slice().sort((a, b) => a.order - b.order);
+  const rangeLabel = phone ? "Net worth chart" : "Default date range";
+  const rangeOptions = phone
+    ? chartRanges(config.defaultRangeDays)
+    : [7, 14, 30, 60, 90].map((days) => ({ days, label: days + " days" }));
 
   // Read the latest optimistic value from the cache rather than the closed-over `config` —
   // otherwise rapid consecutive toggles/reorders (each still holding the pre-click config)
@@ -194,6 +216,7 @@ function DashboardTab() {
     <div className="flex flex-col gap-[18px]">
       <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
         <h2 className="mb-3">Widgets</h2>
+        {phone&&<p className="muted mb-2">Use the arrows to change the order. Switch off any sections you don’t need.</p>}
         <div className="flex flex-col gap-2">
           {sorted.map((w, idx) => (
             <div key={w.id} className="flex items-center justify-between gap-2 border-b py-1.5 last:border-0">
@@ -207,7 +230,7 @@ function DashboardTab() {
                     onClick={() => moveWidget(w.id, -1)}
                     className="icon-btn size-8 min-h-8 text-[11px] disabled:opacity-30"
                   >
-                    ▲
+                    {phone?<ChevronUp size={17}/>:"▲"}
                   </button>
                   <button
                     type="button"
@@ -216,7 +239,7 @@ function DashboardTab() {
                     onClick={() => moveWidget(w.id, 1)}
                     className="icon-btn size-8 min-h-8 text-[11px] disabled:opacity-30"
                   >
-                    ▼
+                    {phone?<ChevronDown size={17}/>:"▼"}
                   </button>
                 </div>
                 <Switch
@@ -235,17 +258,17 @@ function DashboardTab() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-[13px] font-medium text-text-primary">Default date range</div>
+              <div className="text-[13px] font-medium text-text-primary">{rangeLabel}</div>
             </div>
             <select
-              aria-label="Default date range"
+              aria-label={rangeLabel}
               value={config.defaultRangeDays}
               onChange={(e) => mutation.mutate({ ...config, defaultRangeDays: Number(e.target.value) })}
               className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-[13px] text-text-primary outline-none"
             >
-              {[7, 14, 30, 60, 90].map((d) => (
-                <option key={d} value={d}>
-                  {d} days
+              {rangeOptions.map(({ days, label }) => (
+                <option key={days} value={days}>
+                  {label}
                 </option>
               ))}
             </select>
