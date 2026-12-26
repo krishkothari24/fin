@@ -1,7 +1,6 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Inject } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
-  trialFilters,
   stopTrialSelection,
   validTrialId,
   validSelection,
@@ -12,6 +11,10 @@ import {
 import { investmentLink, type TrialLinkKind } from "@fin/shared";
 import {
   AccountBase,
+  CreditAccountSubtype,
+  DepositoryAccountSubtype,
+  InvestmentAccountSubtype,
+  type LinkTokenAccountFilters,
   Configuration,
   CountryCode,
   InvestmentsHoldingsGetResponse,
@@ -25,6 +28,14 @@ import {
   TransactionsRecurringGetResponse,
   TransactionsSyncResponse,
 } from "plaid";
+
+const trialFilters: Record<TrialLinkKind, LinkTokenAccountFilters> = {
+  bank: {
+    depository: { account_subtypes: [DepositoryAccountSubtype.All] },
+    credit: { account_subtypes: [CreditAccountSubtype.All] },
+  },
+  brokerage: { investment: { account_subtypes: [InvestmentAccountSubtype.All] } },
+};
 
 export const bankHistoryDays = 730;
 
@@ -42,7 +53,7 @@ export class PlaidService {
   readonly trial: boolean;
   private readonly trialUser?: string;
 
-  constructor(config: ConfigService) {
+  constructor(@Inject(ConfigService) config: {get<T = string>(name: string): T | undefined}) {
     this.trial = config.get("FIN_LOCAL_TRIAL") === "guided";
     this.trialUser = config.get<string>("FIN_TRIAL_USER_ID");
     const env = (config.get<string>("PLAID_ENV") ?? "sandbox") as keyof typeof PlaidEnvironments;
@@ -116,6 +127,24 @@ export class PlaidService {
     return { linkToken: res.data.link_token, expiration: res.data.expiration };
   }
 
+  async mobileLink(userId:string,kind:TrialLinkKind,liabilities:boolean){
+    const result=await this.client.linkTokenCreate({
+      user:{client_user_id:userId},client_name:"Fin",country_codes:[CountryCode.Us],language:"en",
+      redirect_uri:this.redirectUri,account_filters:trialFilters[kind],
+      products:[kind==="bank"?Products.Transactions:Products.Investments],
+      ...(kind==="bank"?{transactions:{days_requested:bankHistoryDays},
+        ...(liabilities?{required_if_supported_products:[Products.Liabilities]}:{})}:{})
+    });
+    return result.data.link_token;
+  }
+  async verifyMobileSelection(linkToken:string,publicToken:string,kind:TrialLinkKind){
+    const {data}=await this.client.linkTokenGet({link_token:linkToken});
+    const items=data.link_sessions?.[0]?.results?.item_add_results;
+    if(data.link_token!==linkToken||data.link_sessions?.length!==1||items?.length!==1||
+       items[0].public_token!==publicToken)throw Error("Link session did not match.");
+    return verifySessionAccounts(kind,items[0].accounts);
+  }
+
   async getTrialSelection(handoff: TrialHandoff, publicToken: string) {
     if (
       !this.trial ||
@@ -155,6 +184,12 @@ export class PlaidService {
   async exchangePublicToken(publicToken: string) {
     const res = await this.client.itemPublicTokenExchange({ public_token: publicToken });
     return { accessToken: res.data.access_token, itemId: res.data.item_id };
+  }
+
+  async verifyExistingItem(accessToken: string, itemId: string) {
+    const { data } = await this.client.itemGet({ access_token: accessToken });
+    if (data.item.item_id !== itemId) throw Error("Unexpected connection.");
+    return data.item.error?.error_code;
   }
 
   async getItemInstitution(accessToken: string): Promise<string | null> {

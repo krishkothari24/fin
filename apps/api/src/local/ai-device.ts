@@ -1,3 +1,5 @@
+import {dollars,usageMonth} from "../advisor/usage";
+export {dollars,usageMonth};
 import {
   BadRequestException,
   ConflictException,
@@ -53,12 +55,6 @@ const ledger = z
   })
   .strict();
 export type Meter = z.infer<typeof ledger>;
-export function dollars(nanos: number) {
-  return (nanos / 1e9).toFixed(9).replace(/0{1,7}$/, "");
-}
-export function usageMonth() {
-  return new Date().toISOString().slice(0, 7);
-}
 const storageError = () =>
   new ServiceUnavailableException("Check the private AI settings and file permissions.");
 function readPrivate(file: string) {

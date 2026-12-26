@@ -104,6 +104,7 @@ final class LedgerStore {
         db = handle
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA synchronous = FULL")
+        try execute("PRAGMA secure_delete = ON")
         try migrate()
     }
 
@@ -138,9 +139,9 @@ final class LedgerStore {
                     CREATE INDEX transactions_recent ON transactions(date DESC, id DESC);
                     PRAGMA user_version = 1;
                     """)
-            case 1...5:
+            case 1...6:
                 break
-            case 6:
+            case 7:
                 return
             default:
                 throw LedgerError.unavailable
@@ -212,12 +213,22 @@ final class LedgerStore {
                     PRAGMA user_version = 5;
                     """)
             }
+            if version < 6 {
             try execute("""
                 CREATE TABLE monthly_budgets (
                     category TEXT PRIMARY KEY NOT NULL,
                     limit_units INTEGER NOT NULL CHECK (limit_units > 0)
                 ) STRICT;
                 PRAGMA user_version = 6;
+                """)
+            }
+            try execute("""
+                CREATE TABLE workspace (
+                    id INTEGER PRIMARY KEY CHECK(id=1),
+                    revision INTEGER NOT NULL CHECK(revision > 0),
+                    payload TEXT NOT NULL CHECK(json_valid(payload) AND json_extract(payload,'$.version') IS 1)
+                ) STRICT;
+                PRAGMA user_version = 7;
                 """)
         }
     }
@@ -921,6 +932,66 @@ extension LedgerStore {
             }) { _ in }
             guard sqlite3_changes(db) == 1 else { throw LedgerError.invalidInput }
             return try budgets(month: month)
+        }
+    }
+}
+
+struct SavedWorkspace: Encodable {
+    let revision: Int
+    let payload: String?
+    let legacy: String?
+}
+
+extension LedgerStore {
+    // The in-memory projection uses the Mac schema. Commit its rows and the
+    // phone's sync positions together. Reject stale writes from another view.
+    func readWorkspace() throws -> SavedWorkspace {
+        if let saved = try query("SELECT revision,payload FROM workspace WHERE id=1", read: {
+            SavedWorkspace(revision: Int(sqlite3_column_int64($0, 0)), payload: Self.text($0, 1), legacy: nil)
+        }).first { return saved }
+        // Lift pre-v7 rows without converting any decimal through Double.
+        let tables = ["accounts", "transactions", "transaction_details", "bank_accounts", "investment_accounts",
+                      "investment_holdings", "investment_activity", "manual_assets", "monthly_budgets"]
+        var legacy = [String: [[String: String]]]()
+        for table in tables {
+            legacy[table] = try query("SELECT * FROM " + table) { row in
+                var values = [String: String]()
+                for index in 0..<sqlite3_column_count(row) {
+                    values[String(cString: sqlite3_column_name(row, index))] = Self.optionalText(row, index)
+                }
+                return values
+            }
+        }
+        let data = try JSONEncoder().encode(legacy)
+        return SavedWorkspace(revision: 0, payload: nil, legacy: String(decoding: data, as: UTF8.self))
+    }
+
+    private func clearLegacy() throws {
+        try execute("""
+            DELETE FROM transaction_details; DELETE FROM transactions; DELETE FROM bank_accounts;
+            DELETE FROM accounts; DELETE FROM investment_accounts; DELETE FROM manual_assets;
+            DELETE FROM monthly_budgets;
+            """)
+    }
+
+    func commitWorkspace(revision: Int, payload: String) throws -> Int {
+        guard revision >= 0, revision < Int.max, payload.utf8.count <= 64_000_000 else { throw LedgerError.invalidInput }
+        return try write {
+            let current = try query("SELECT revision FROM workspace WHERE id=1") { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
+            guard current == revision else { throw LedgerError.unavailable }
+            try query("INSERT OR REPLACE INTO workspace(id,revision,payload) VALUES(1,?,?)", bind: { row in
+                try Self.check(sqlite3_bind_int64(row, 1, Int64(revision + 1)))
+                try Self.bind(payload, to: row, at: 2)
+            }) { _ in }
+            if revision == 0 { try clearLegacy() }
+            return revision + 1
+        }
+    }
+
+    func resetWorkspace() throws {
+        try write {
+            try clearLegacy()
+            try execute("DELETE FROM workspace")
         }
     }
 }

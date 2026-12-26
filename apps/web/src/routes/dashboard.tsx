@@ -75,6 +75,8 @@ export function DashboardRoute() {
                 Link with Plaid
               </Link>
             )}
+            {import.meta.env.MODE === "ios" && <Link className="btn" to="/settings?tab=profile">Transfer or restore</Link>}
+            {import.meta.env.MODE === "ios" && <Link className="btn" to="/settings?tab=connected">Bank sync</Link>}
             <Link to="/manual-assets" className="btn">
               Manual assets
             </Link>

@@ -7,7 +7,8 @@ import { useTrialSyncPending } from "@/hooks/use-trial-sync";
 import { TrialConnectionActions } from "@/components/trial-connection-actions";
 import { AlertsTab } from "@/components/alerts-tab";
 import { useSearchParams } from "react-router";
-import { useState } from "react";
+import { PhoneCopy } from "@/components/phone-copy";
+import { lazy, Suspense, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DashboardConfig, WidgetId, LocalBackupStatus } from "@fin/shared";
 import { useAuth } from "@/hooks/use-auth";
@@ -18,6 +19,8 @@ import { api, UNAUTHORIZED_EVENT } from "@/lib/api";
 import { useReauth } from "@/hooks/use-reauth";
 import { cn } from "@/lib/utils";
 
+const DeviceSettings = lazy(()=>import("@/ios/settings").then(m=>({default:m.DeviceSettings})));
+const phone=import.meta.env.MODE==="ios";
 const WIDGET_LABELS: Record<WidgetId, string> = {
   net_worth: "Net Worth",
   accounts: "Accounts",
@@ -98,7 +101,7 @@ export function SettingsRoute() {
         {tab === "alerts" && <AlertsTab />}
         {tab === "assistant" && (
           <div className="space-y-5">
-            {session?.user.localTrial ? (
+            {phone ? <Suspense><DeviceSettings tab="assistant"/></Suspense> : session?.user.localTrial ? (
               <div className="panel space-y-2 p-4">
                 <h3 className="font-semibold">Private answers on this Mac</h3>
                 <p>
@@ -117,8 +120,11 @@ export function SettingsRoute() {
             <MemoryTab />
           </div>
         )}
-        {tab === "connected" && <ConnectedAccountsTab />}
-        {tab === "profile" && <ProfileTab />}
+        {(tab==="connected"||tab==="profile") && (phone ? <Suspense fallback="Opening settings…"><DeviceSettings key={tab} tab={tab}/></Suspense> :
+          <div className="grid gap-4">
+            {tab==="connected"?<ConnectedAccountsTab/>:<ProfileTab/>}
+            {isLocal && session?.user.email==="Personal" && session.user.localPlaid!=="sandbox" && <PhoneCopy/>}
+          </div>)}
       </div>
     </div>
   );

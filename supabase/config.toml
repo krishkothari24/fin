@@ -1,0 +1,4 @@
+[functions.fin-sandbox]
+# The handler verifies the user bearer with Supabase Auth and checks the
+# active session in Postgres. The gateway's legacy HS256 verifier is unused.
+verify_jwt = false

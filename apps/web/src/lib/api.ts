@@ -7,7 +7,16 @@ const BASE_URL = isLocal ? "/api" : import.meta.env.VITE_API_BASE_URL || "/api";
 /** Dispatched whenever a request 401s so the auth layer can redirect to sign-in. */
 export const UNAUTHORIZED_EVENT = "fin:unauthorized";
 
+let deviceRequest: import("../ios/contract").Workspace["request"] | undefined;
+export function setDeviceRequest(handler?: typeof deviceRequest) {
+  deviceRequest = handler;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (import.meta.env.MODE === "ios") {
+    if (!deviceRequest) throw new Error("Unlock your workspace.");
+    return deviceRequest(init.method ?? "GET", path, init.body ? JSON.parse(String(init.body)) : {}) as Promise<T>;
+  }
   const token = isLocal
     ? localSession()?.token
     : (await (await hostedAuth()).getSession()).data.session?.access_token;

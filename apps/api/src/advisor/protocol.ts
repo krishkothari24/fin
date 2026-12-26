@@ -1,4 +1,5 @@
 import { ChatPlan, ChatScope, tools } from "@fin/shared";
+import { blocked,allowed } from "./language";
 import { catalog } from "./skills";
 import { z } from "zod";
 
@@ -15,6 +16,26 @@ export const proposalSchema = z
   .strict();
 export type Proposal = z.infer<typeof proposalSchema>;
 
+const split = proposalSchema
+  .omit({ also: true })
+  .extend({ phrase: z.string().min(2).max(600) })
+  .strict();
+export const decomposition = proposalSchema.extend({ parts: z.array(split).max(5) }).strict();
+export type Decomposition = z.infer<typeof decomposition>;
+export function validDecomposition(proposal: Decomposition,question:string,scope:ChatScope){
+    const ok = (part: { tool: ChatPlan["tool"]; start: string; end: string }) =>
+      allowed(part.tool, scope) &&
+      ((!part.start && !part.end) ||
+        (z.iso.date().safeParse(part.start).success &&
+          z.iso.date().safeParse(part.end).success &&
+          part.start >= "1900-01-01" &&
+          part.start <= part.end));
+    return !(
+      !ok(proposal) ||
+      proposal.also.some((t) => !allowed(t, scope)) ||
+      proposal.parts.some((p) => !ok(p) || !question.includes(p.phrase) || blocked(p.phrase, scope))
+    );
+}
 const instructions = (scope: ChatScope) =>
   [
     "Classify one personal finance question for a read-only app. Return the most specific tool. Use also=[] unless the user asks multiple distinct questions.",

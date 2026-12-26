@@ -1,0 +1,3 @@
+// Supply FIN_SUPABASE_REF and FIN_SUPABASE_KEY (the publishable key only).
+// A build with missing settings can open sample data but cannot open a personal database.
+#include? "Connected.xcconfig"

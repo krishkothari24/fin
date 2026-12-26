@@ -2,7 +2,7 @@
   "appId": "com.krishkothari.fin",
   "appName": "Fin",
   "webDir": "dist-ios",
-  "loggingBehavior": "debug",
+  "loggingBehavior": "none",
   "ios": {
     "contentInset": "never",
     "preferredContentMode": "mobile"

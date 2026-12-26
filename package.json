@@ -17,6 +17,7 @@
     "api:dev": "pnpm --filter @fin/api start:dev",
     "api:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/api build",
     "web:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build",
+    "ios:sandbox": "pnpm --filter @fin/api exec tsc -p tsconfig.mobile.json --noEmit && node scripts/ios-sandbox.mjs",
     "ios:sync": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build:ios && pnpm --filter @fin/web exec cap sync ios",
     "ios:open": "pnpm --filter @fin/web exec cap open ios",
     "local": "node scripts/local.mjs",
@@ -46,6 +47,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "esbuild": "0.27.4",
     "prettier": "^3.10.3"
   }
 }

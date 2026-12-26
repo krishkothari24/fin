@@ -1,4 +1,4 @@
-import type { FrontierTurn } from "./frontier";
+import type { QueryTurn } from "./frontier";
 import { frontierModels } from "@fin/shared";
 import { quantities } from "./parameters";
 import { allowed, blocked, enrich, nextPeriod, portfolioTools, selectTool } from "./language";
@@ -781,7 +781,7 @@ export class Planner {
   get managed() {
     return !!this.config.get("FIN_LOCAL_DIR") && this.model?.port === 11731;
   }
-  async route(question: string, scope: ChatScope, previous?: ChatPlan, cloud?: FrontierTurn) {
+  async route(question: string, scope: ChatScope, previous?: ChatPlan, cloud?: QueryTurn) {
     const model = this.model,
       day = today();
     if (previous && !allowed(previous.tool, scope)) previous = undefined;

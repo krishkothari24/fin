@@ -9,6 +9,10 @@ import { TransferReviewButton } from "./transfer-review";
 async function download(month: string) {
   const result = await api.get<MonthlyStatement>("/transactions/statement", { month });
   if (!result.rows) throw Error("No posted entries to download for " + monthName(month) + ".");
+  if(import.meta.env.MODE==="ios"){
+    const {ledger}=await import("@/ios/ledger");
+    return ledger.shareFile({name:"fin-"+month+".csv",content:"\uFEFF"+result.csv});
+  }
   const url = URL.createObjectURL(new Blob(["\uFEFF", result.csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;

@@ -925,8 +925,7 @@ export function ImportRoute() {
         <LockKeyhole className="mb-5 text-accent" />
         <h1>Use your own data</h1>
         <p className="my-4 text-text-secondary">
-          Your accounts and CSV imports belong in your password-protected workspace. The sample workspace is
-          shared on this device.
+          Use your personal workspace to add your own accounts and import statements.
         </p>
         <button className="primary" onClick={signOut}>
           Open personal workspace

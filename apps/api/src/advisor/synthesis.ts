@@ -1,6 +1,6 @@
 import type { AdvisorPreferences, ChatAnswer, ChatPlan, ChatStep, FinanceTool } from "@fin/shared";
 import { z } from "zod";
-import type { FrontierTurn } from "./frontier";
+import type { QueryTurn } from "./frontier";
 import { findings, method, type Finding } from "./reasoning";
 import { cash, D } from "./calculations";
 import { structured, ModelOptions } from "./protocol";
@@ -95,7 +95,7 @@ export async function synthesize(
   steps: ChatStep[],
   prefs: AdvisorPreferences,
   model?: ModelOptions,
-  cloud?: FrontierTurn,
+  cloud?: QueryTurn,
 ): Promise<ChatAnswer["synthesis"]> {
   if (steps[0]?.plan.explain) {
     const text = method(steps[0]);

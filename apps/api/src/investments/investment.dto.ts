@@ -1,3 +1,4 @@
+import { lotsFor } from "./portfolio";
 import { Holding, InvestmentTransaction, Prisma, Security } from "@prisma/client";
 import { HoldingDto, InvestmentTransactionDto, SecurityDto } from "@fin/shared";
 
@@ -19,6 +20,7 @@ export function toHoldingDto(h: Holding & { security: Security }): HoldingDto {
   const gainLoss = value != null && h.costBasis != null ? new Prisma.Decimal(value).minus(h.costBasis) : null;
   return {
     id: h.id,
+    taxLots: lotsFor(h),
     priceDate: h.institutionPriceAsOf?.toISOString().slice(0, 10) ?? null,
     accountId: h.accountId,
     security: toSecurityDto(h.security),

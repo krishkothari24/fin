@@ -1,3 +1,4 @@
+import {DeviceContext} from "@/ios/context";
 import { LastUpdated, SyncProgress } from "@/components/sync-progress";
 import { SyncAll } from "@/components/sync-all";
 import { HistoryCoveragePanel } from "@/components/history-coverage";
@@ -46,9 +47,11 @@ const AGGREGATE_QUERY_KEYS = [
 
 export function AccountsRoute() {
   const { session } = useAuth();
-  const canLink = (!isLocal && import.meta.env.VITE_BANK_SYNC !== "off") || !!session?.user.localPlaid;
+  const device = useContext(DeviceContext);
+  const canLink = !device && ((!isLocal && import.meta.env.VITE_BANK_SYNC !== "off") || !!session?.user.localPlaid);
   const { data: items, isLoading: itemsLoading } = useItems();
   const { data: accounts, isLoading: accountsLoading } = useAccounts();
+  const phone = import.meta.env.MODE === "ios";
   const trial = !!session?.user.localTrial;
   const localLink = useContext(LocalLinkContext);
   const trialItems = trial ? items?.filter((item) => item.source === "plaid") : undefined;
@@ -61,7 +64,7 @@ export function AccountsRoute() {
   const [managedId, setManagedId] = useState<string>();
   const [renaming, setRenaming] = useState<AccountDto | null>(null);
   const [file, setFile] = useState<{ id: string; balances: boolean }>();
-  const history = trial && accounts?.find((a) => a.id === file?.id && a.source === "plaid");
+  const history = (phone || trial) && accounts?.find((a) => a.id === file?.id && a.source === "plaid");
 
   function toggleCollapsed(itemId: string) {
     setCollapsedItemIds((prev) => {
@@ -152,9 +155,9 @@ export function AccountsRoute() {
         </div>
       </div>
 
-      {isLocal && session?.user.email === "Personal" && (
+      {(device?.personal || (isLocal && session?.user.email === "Personal")) && (
         <div className={trial ? "panel mb-4 p-4" : "mb-4 text-[13px]"}>
-          {trial ? (
+          {phone ? <Link className="btn" to="/settings?tab=connected">Bank sync and connections</Link> : trial ? (
             <div className="space-y-2.5">
               {unverified ? (
                 <p className="text-alert">
@@ -228,7 +231,7 @@ export function AccountsRoute() {
       {!!accounts?.length && (
         <HistoryCoveragePanel
           accounts={accounts}
-          trial={trial}
+          trial={trial || phone}
           onImport={(id, balances) => setFile({ id, balances })}
         />
       )}
@@ -369,7 +372,7 @@ export function AccountsRoute() {
                                   <Ellipsis size={18} />
                                 </button>
                               </div>
-                              {trial &&
+                              {(trial || phone) &&
                                 acc.source === "plaid" &&
                                 acc.currency === "USD" &&
                                 ["credit", "depository", "investment"].includes(acc.type) && (

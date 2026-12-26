@@ -482,7 +482,10 @@ export function MonthlyReportRoute() {
           <Link className="btn" to={"/monthly-close?month=" + month}>
             Monthly close
           </Link>
-          <button className="btn" disabled={!r || !!error} onClick={() => window.print()}>
+          <button className="btn" disabled={!r || !!error} onClick={() => {
+            if(import.meta.env.MODE!=="ios")return window.print();
+            void import("@/ios/ledger").then(({ledger})=>ledger.printReport()).catch(()=>window.alert("Couldn’t open the print sheet."));
+          }}>
             <Printer size={15} />
             Print or save PDF
           </button>

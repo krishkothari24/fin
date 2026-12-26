@@ -16,9 +16,12 @@ struct CapacitorApp: App {
                     }
                 }
                 .onOpenURL { url in
+                    // Only the active ASWebAuthenticationSession may consume sign-in callbacks.
+                    if url.scheme == Bundle.main.bundleIdentifier { return }
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL, MobileRelay.shared.receive(url) { return }
                     SceneDelegateProxy.shared.handle(userActivity: activity)
                 }
         }

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import {DeviceContext} from "@/ios/context";
+import { useContext, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useItems } from "@/lib/queries";
@@ -26,6 +27,12 @@ export function StatusBanner() {
   }, [client, syncState]);
   const { reauth, preparingItemId, activeItemId } = useReauth();
 
+  const bank=useContext(DeviceContext)?.bank;
+  if(bank&&(bank.error||bank.outcomes?.some(o=>o.state!=="ready"))){
+    return <Link role="status" className="block bg-alert/10 px-4 py-2 text-xs text-alert" to="/settings?tab=connected">
+      {bank.busy?"Syncing test accounts…":"Sync incomplete. Showing saved balances"} · Review connections →
+    </Link>;
+  }
   const troubled = items?.find((item) => item.status !== "good");
   if (!troubled) {
     const pending = items?.find(

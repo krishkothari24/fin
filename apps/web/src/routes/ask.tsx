@@ -61,7 +61,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   const { session } = useAuth();
   const memory = useMemory();
   const device = useAiDevice();
-  const config = device.status;
+  const config = device.phoneRoute ? {...device.phoneRoute,shareMetrics:false} : device.status;
   const [selected, select] = useState<AiMode | null>(null);
   const modes: AiMode[] =
     config?.mode === "auto"

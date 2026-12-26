@@ -178,6 +178,7 @@ export interface SecurityDto {
 
 /** One position: a quantity of one security in one account. Money as strings. */
 export interface HoldingDto {
+  taxLots?: { acquired: string | null; quantity: string | null; basis: string | null; value: string | null; short: boolean }[];
   priceDate: string | null;
   id: string;
   accountId: string;

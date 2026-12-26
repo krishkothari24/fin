@@ -1,0 +1,126 @@
+import {planner} from "./planning";
+import { PGlite } from "@electric-sql/pglite";
+import { PrismaPGlite } from "pglite-prisma-adapter";
+import { PrismaClient } from "@prisma/client";
+import { seed } from "../../api/src/local/sample";
+import schema from "../../api/src/generated/phone.sql?raw";
+import { Buffer } from "buffer";
+import { router } from "../../api/mobile/router";
+import { SAMPLE_ID, PERSONAL_ID } from "../../api/src/local/identity";
+import { applyBatch, checkpoint, migrate, remoteAccount } from "./sync";
+import { services, snapshot, restore, type DeviceDB } from "./storage";
+import { InputError } from "../src/ios/service-runtime";
+import type { DeviceBridge, Workspace } from "../src/ios/contract";
+Object.assign(globalThis, { Buffer });
+
+export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
+  const uid=bridge?PERSONAL_ID:SAMPLE_ID;
+  const pg=new PGlite();
+  const client=new PrismaClient({adapter:new PrismaPGlite(pg) as unknown as NonNullable<ConstructorParameters<typeof PrismaClient>[0]>["adapter"]});
+  let closed=false;
+  let revision=0;
+  let tail=Promise.resolve();
+  const teardown=async()=>{await client.$disconnect();await pg.close()};
+  const active=()=>{if(closed)throw new InputError("Unlock Fin again.")};
+  const options={timeout:90000,maxWait:10000};
+  function enqueue<T>(run:()=>Promise<T>) {
+    const next=tail.then(async()=>{
+      active();
+      try{
+        const value=await run();
+        active();
+        return value;
+      }catch(e){
+        if(e instanceof InputError)throw e;
+        throw new Error("Fin couldn’t finish this action. Check your entries and try again.");
+      }
+    });
+    tail=next.then(()=>{},()=>{});
+    return next;
+  }
+  // Serialize all operations. A failed native commit rejects the transaction
+  // and rolls back the in-memory query projection before the next read.
+  async function write<T>(run:(tx:DeviceDB)=>Promise<T>) {
+    return client.$transaction(async tx=>{
+      const value=await run(tx);
+      if(bridge) {
+        const payload=await snapshot(tx,uid);
+        active();
+        revision=(await bridge.commitWorkspace({revision,payload})).revision;
+      }
+      return value;
+    },options);
+  }
+  let stage="schema";
+  try {
+    await pg.exec(schema+`
+      CREATE TABLE device_sync(account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        cursor_value text, history_through date);
+    `);
+    if(!bridge)await client.$transaction(seed,options);
+    else{
+      stage="read";
+      const saved=await bridge.readWorkspace();
+      revision=saved.revision;
+      stage="restore";
+      if(saved.payload)await client.$transaction(tx=>restore(tx,saved.payload!,value=>{stage=value}),options);
+      else await write(async tx=>{await tx.profile.create({data:{id:uid}});if(saved.legacy)await migrate(tx,saved.legacy)});
+    }
+  }catch(e){
+    await teardown().catch(()=>undefined);
+    const reason=e as {code?:string;meta?:{code?:string}};
+    const code=String(reason?.meta?.code??reason?.code??"");
+    const issue=new Error(stage+(/^(?:[0-9A-Z]{5}|LOCKED|STORAGE|UNIMPLEMENTED|UNAVAILABLE)$/.test(code)?" "+code:e instanceof SyntaxError?" JSON":""));
+    issue.name="OpenFailure";
+    throw issue;
+  }
+  const local=planner(bridge);
+  return {
+    uid,
+    allowPlanning:local.allowPlanning,
+    close(){if(!closed){local.allowPlanning();closed=true;void tail.then(teardown)}},
+    request(method,path,input){
+      return enqueue(async()=>{
+        const run=(tx:DeviceDB)=>router(services(tx),uid,local)(method,path,input);
+        const value=method==="GET"||path==="/advisor"||path==="/investments/scenario"?await run(client):await write(run);
+        return value===undefined?undefined:JSON.parse(JSON.stringify(value));
+      });
+    },
+    async sync(){
+      if(!bridge)throw new InputError("Open your personal workspace.");
+      active();
+      const remote=(await bridge.serviceStatus()).connected;
+      const {accounts,issues=[]}:{accounts:unknown[];issues?:string[]}=remote?
+        JSON.parse((await bridge.service({action:"accounts",payload:"{}"})).payload):await bridge.relayAccounts();
+      const results:Awaited<ReturnType<Workspace["sync"]>>=issues.map(name=>({name,state:name.startsWith("Reconnect")?"reconnect":"error"}));
+      for(const account of accounts){
+        active();
+        const a=remoteAccount.parse(account);
+        try{
+          const cursor=await enqueue(()=>checkpoint(client,a));
+          if(remote!==!!a.connection)throw new Error("Account source mismatch.");
+          const raw=a.type==="loan"?{state:"ready"}:JSON.parse((remote
+            ?await bridge.service({action:"batch",payload:JSON.stringify({connection:a.connection,id:a.id,cursor})})
+            :await bridge.relayBatch({id:a.id,investment:a.type==="investment",cursor})).payload);
+          active();
+          if(raw.state==="preparing"||raw.state==="reconnect")results.push({name:a.name,state:raw.state});
+          else if(raw.state==="ready"){
+            const state=await enqueue(()=>write(tx=>applyBatch(tx,a,raw,cursor)));
+            results.push({name:a.name,state});
+          }else throw new Error("Unexpected response.");
+        }catch(e){
+          active();
+          if(["SESSION_EXPIRED","PAIRING_EXPIRED"].includes((e as {code?:string}).code??""))throw e;
+          results.push({name:a.name,state:"error"});
+        }
+      }
+      return results;
+    },
+    backup:()=>enqueue(()=>snapshot(client,uid)),
+    replace:(payload)=>enqueue(()=>write(async tx=>{
+      if(!bridge)throw new InputError("Open your personal workspace.");
+      await tx.$executeRaw`TRUNCATE profiles,securities CASCADE`;
+      await restore(tx,payload);
+    })),
+  };
+}

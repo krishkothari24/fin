@@ -33,8 +33,14 @@ playwright-report/
 test-results/
 .fin-recovery-*/
 *.finbackup
+*.finphone
+/apps/web/ios/App/Connected.xcconfig
 output/pdf/private/
 Fin-Mac-Preview.zip
 
 # Optional per-checkout PostgreSQL binaries
 .fin-tools/
+
+# Supabase CLI state and generated shared sync code
+/supabase/.temp/
+/supabase/functions/fin-sandbox/bank.js

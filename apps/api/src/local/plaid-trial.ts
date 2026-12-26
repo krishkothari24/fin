@@ -1,12 +1,5 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
-import {
-  CreditAccountSubtype,
-  DepositoryAccountSubtype,
-  InvestmentAccountSubtype,
-  type AccountBase,
-  type InvestmentAccount,
-  type LinkTokenAccountFilters,
-} from "plaid";
+import type { AccountBase, InvestmentAccount } from "plaid";
 import type { TrialLinkKind } from "@fin/shared";
 
 // The private launcher can report progress without accessing a browser
@@ -31,14 +24,6 @@ export function trialProgress(
 ) {
   if (process.env.FIN_LOCAL_TRIAL && process.connected) process.send?.({ trial: state }, () => {});
 }
-
-export const trialFilters: Record<TrialLinkKind, LinkTokenAccountFilters> = {
-  bank: {
-    depository: { account_subtypes: [DepositoryAccountSubtype.All] },
-    credit: { account_subtypes: [CreditAccountSubtype.All] },
-  },
-  brokerage: { investment: { account_subtypes: [InvestmentAccountSubtype.All] } },
-};
 
 export type PinnedAccount = { plaidAccountId: string; type: string; subtype: string | null };
 export type TrialHandoff = {

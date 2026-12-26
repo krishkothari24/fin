@@ -179,7 +179,7 @@ export class ImportsService {
   }
 
   /** Parse again and recompute the preview on commit inside the request's RLS transaction. */
-  async run(userId: string, id: string, opts: ImportInput): Promise<ImportResult> {
+  async run(userId: string, id: string, opts: ImportInput, legacyPhone = false): Promise<ImportResult> {
     const parsed = parseImport(opts);
     if (opts.confirmation)
       await this.db
@@ -206,7 +206,15 @@ export class ImportsService {
       rows.filter((r): r is Entry => r.kind !== "positions"),
       id,
     );
-    const keys = records.map((r) => r.key);
+    // Older iPhone statements hashed Swift’s uppercase UUID. PostgreSQL
+    // normalizes UUIDs to lowercase. Match either key even for external IDs,
+    // which cannot be reconstructed from the stored transaction itself.
+    const aliases = new Map<string,string>();
+    if (legacyPhone && opts.kind === "transactions") {
+      const legacy = identify(records.map((r) => r.entry), id.toUpperCase());
+      legacy.forEach((row, i) => aliases.set(row.key, records[i].key));
+    }
+    const keys = [...records.map((r) => r.key), ...aliases.keys()];
     const existing = new Set(
       positions
         ? []
@@ -216,7 +224,7 @@ export class ImportsService {
                 where: { accountId: id, plaidTransactionId: { in: keys } },
                 select: { plaidTransactionId: true },
               })
-            ).map((t) => t.plaidTransactionId)
+            ).map((t) => aliases.get(t.plaidTransactionId) ?? t.plaidTransactionId)
           : (
               await this.db.investmentTransaction.findMany({
                 where: { accountId: id, plaidInvestmentTransactionId: { in: keys } },

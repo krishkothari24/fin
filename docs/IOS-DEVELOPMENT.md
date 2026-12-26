@@ -1,18 +1,60 @@
 # Fin for iPhone development
 
-The development build includes an offline sample and a separate personal workspace. The personal workspace uses device authentication and stores manual USD cash accounts, transactions, and statement imports in a protected SQLite database. The transaction history supports account filters and local category overrides, notes, and tags. The file picker accepts CSV, OFX, and QFX, with a source account picker, an import preview, and duplicate detection. CSV normalization, statement identity, and OFX parsing are shared with the Mac app. The first TestFlight pilot is scoped to the full iPhone feature set in the [iOS build plan](./IOS-BUILD-PLAN.md), including paid Ask Fin through StoreKit.
+## Google login and profile isolation
 
-Fin locks the personal workspace on backgrounding or after five minutes without an authenticated ledger operation. The development ledger directory is provisionally excluded from backups. The release backup decision still depends on testing device replacement and implementing export and restore.
+The native app uses the existing Fin Supabase project for Google sign-in. The system authentication sheet returns a one-time code to the originating app. The app exchanges the code with PKCE, stores the resulting session in the device-only Keychain and uses device authentication before opening any personal data.
 
-## Sync existing Mac connections
+The ignored file `apps/web/ios/App/Connected.xcconfig` supplies `FIN_SUPABASE_REF` (the project reference) and `FIN_SUPABASE_KEY` (the publishable key beginning with `sb_publishable_`). The same configuration is included by Debug and Release. Never include a service-role key, OAuth client secret or Plaid credential. Without this file only the offline sample is available.
 
-This development flow reuses the unlocked Mac app’s existing Production Plaid connections for USD checking, savings, credit, and brokerage accounts. The Mac uses its existing tokens and Plaid sync readers. The iPhone keeps its own bank transaction cursors and investment history coverage in SQLite. Locking Fin on the Mac or revoking access in Settings invalidates the pairing. Previously synced history stays available on the phone.
+Fin’s [Supabase URL Configuration](https://supabase.com/dashboard/project/mzpnqhqgclmqddktbcvf/auth/url-configuration) includes both exact redirect URLs below. Keep the existing Site URL and omit trailing slashes on these app redirects.
 
-The Investments screen includes brokerages, holdings with tax lots, and paged activity. The first investment sync requests up to two years of available activity. Later syncs refresh positions, overlap the most recent 30 days, and fill gaps since the last completed sync. Only complete activity windows replace saved entries for those dates. Net Worth uses synced account balances, plus assets and liabilities entered on the phone. Monthly budgets use the same progress calculation as the Mac and the phone’s posted spending.
+| Build | Allowed redirect |
+| --- | --- |
+| Fin Dev | `com.krishkothari.fin.dev://auth/finish` |
+| Fin | `com.krishkothari.fin://auth/finish` |
 
-- In Mac Fin, open **Settings → Connected Accounts → Sync to iPhone** and generate a one-time code. In the iPhone app, open **Bank sync**, enter the relay address and the code, and choose **Pair and sync**. Later syncs run on workspace unlock and through **Sync now**. Reconnect a bank or brokerage from Mac Fin when requested.
-- The iPhone simulator can use the Mac's loopback address in Debug, for example `http://127.0.0.1:4397` for the guided trial. A physical iPhone uses a private HTTPS endpoint forwarding only POST requests to `/api/local/iphone-sync/redeem`, `/api/local/iphone-sync/accounts`, `/api/local/iphone-sync/changes`, and `/api/local/iphone-sync/investments`. Preserve the loopback Host header upstream. Allow up to 165 seconds for an initial investment history request. Leave the existing Mac app bound to loopback.
-- New connections from the iPhone and the standalone production relay are separate implementation work. Statement imports into linked accounts also require the Mac reconciliation rules to be ported. Manual cash accounts accept statement imports on the phone.
+Google's OAuth client continues to use the Supabase callback. The app-specific URLs belong in Supabase. See [native redirects](https://supabase.com/docs/guides/auth/native-mobile-deep-linking) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
+
+- Every signed-in Supabase UUID has its own protected SQLite file under the project directory. Local financial records stay on that iPhone. The common internal profile ID in a portable backup is scoped to one file.
+- **Lock workspace** closes the account data, invalidates the unlock identifier and keeps the sign-in. The app also locks on backgrounding or after five minutes of inactivity. Previously signed-in users can open saved data offline with the device passcode.
+- **Sign out** in Profile, or **Sign out to switch accounts** on the lock screen, removes the local credentials, requests revocation for this device and retains that profile's data. On a shared phone sign out before handing it over. Anyone who can unlock the device can reopen the current signed-in profile.
+- Existing unassigned `personal.sqlite` data and the old device-wide Mac pairing are never adopted by the first Google user. Standalone sync is limited to Plaid Sandbox. Restoring a password-protected file is an explicit per-profile action.
+- Accounts with a verified Supabase second factor are blocked pending native second-factor support. This is separate from Google's own two-step verification.
+
+### Login smoke check
+
+Use the App scheme with a normal Debug build, sign in via Google and unlock. Save a manual account, sign out, then repeat with another Google account. Each profile should see only its own account on return. Use a second phone or a second Google account to check signup. No Plaid connection is necessary.
+
+The focused automated test uses a disposable passcode-equipped `Fin QA ` simulator. It substitutes only Google and Supabase responses. A compile flag isolates the test namespace from real sessions. The fixture is unavailable in normal builds and on physical devices.
+
+```sh
+xcodebuild -project apps/web/ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination "platform=iOS Simulator,id=$FIN_QA_SIMULATOR" -parallel-testing-enabled NO \
+  'OTHER_SWIFT_FLAGS=$(inherited) -DFIN_LOGIN_FIXTURES -DDEBUG' \
+  -only-testing:FinUITests/FinUITests/testUserIsolation test
+```
+
+### Apple login prerequisites
+
+Use the owner's Apple Developer team, register the production App ID and the development App ID if testing both, and enable Sign in with Apple for each. Add the matching capability in Xcode. Then enable Apple in Supabase Auth and allow those bundle IDs as Client IDs. Native iOS sign-in and server-side token revocation for future account deletion have separate setup requirements. See [Supabase's Apple setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple) and [Apple's guide to account deletion](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple).
+
+## Standalone Plaid Sandbox
+
+In a personal profile, open **Accounts → Bank sync and connections → Connect test bank**. This creates a single Sandbox checking account through [Plaid's test API](https://plaid.com/docs/api/sandbox/#sandboxpublic_tokencreate). No Mac, pairing code, or real bank credentials are needed. The same profile reuses its active test connection. **Sync now** and unlocking refresh the saved balance and activity. Disconnect stops sync. Remove the saved account separately to erase its local data.
+
+For the native Link sheet, expand **Choose a bank in Plaid Link** and select **Open Plaid Link**. Use [Plaid’s Sandbox test credentials](https://plaid.com/docs/sandbox/test-credentials/) with First Platypus Bank. Institution OAuth and production transfers remain separate checkpoints. Do not connect an existing bank or restore a real backup for this check.
+
+### Backend
+
+The `fin-sandbox` function calls only the Sandbox host. It validates the bearer with Supabase Auth, checks the session in Postgres and scopes every connection lookup to that user. The private `fin_sandbox` schema stores connection references, short-lived Link handoff digests and request limits. Supabase Vault stores the Sandbox client credentials and per-connection grants. The iPhone keeps transaction history, balances and sync cursors. The function processes financial data in transit.
+
+The existing Fin project is configured. To reproduce in a separate project, apply the Sandbox migration, then use the dashboard's Vault editor to create `fin_sandbox_plaid_v1` with a JSON object containing the Sandbox `client_id` and `secret` fields. Never put the values in a migration, app settings, logs or source control. Leave `supabase/drafts` unapplied.
+
+Build the Edge bundle with `pnpm ios:sandbox` before deploying `fin-sandbox`. The generated `bank.js` is ignored. The function uses the platform's built-in Supabase URL, anonymous key and database URL. The handler validates the signed-in user itself because the gateway's legacy JWT verifier is disabled.
+
+### Focused simulator check
+
+The isolated `testSandboxBank` and `testSandboxLinkSheet` UI tests use the same Debug-only QA flags as the login test. Supply two disposable, confirmed Supabase test users in the QA app's cache file `fin-sandbox-qa.json` as an array of two objects with `owner` (the user's UUID) and `access` (a short-lived access token). Keep this file out of the checkout. The tests substitute the Google callback and use the live Sandbox function. Use fresh profiles, disconnect the test bank, remove the fixture users and delete the cache file after the check. The regular app never reads this file.
 
 ## Build for Simulator
 

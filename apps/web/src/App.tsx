@@ -3,7 +3,7 @@ const AskRoute = lazy(() => import("@/routes/ask").then((m) => ({ default: m.Ask
 const ImportRoute = lazy(() => import("@/routes/import").then((m) => ({ default: m.ImportRoute })));
 import { isLocal } from "@/lib/local";
 import { LocalLogin } from "@/routes/local-login";
-import { BrowserRouter, Routes, Route, Link } from "react-router";
+import { MemoryRouter, BrowserRouter, Routes, Route, Link } from "react-router";
 const SignInRoute = lazy(() => import("@/routes/sign-in").then((m) => ({ default: m.SignInRoute })));
 import { AppShell } from "@/routes/app-shell";
 const DashboardRoute = lazy(() => import("@/routes/dashboard").then((m) => ({ default: m.DashboardRoute })));
@@ -36,8 +36,9 @@ const GoalsRoute = lazy(() => import("@/routes/goals").then((m) => ({ default: m
 const PlaidCallback = lazy(() => import("@/routes/plaid-callback"));
 
 function App() {
+  const Router = import.meta.env.MODE === "ios" ? MemoryRouter : BrowserRouter;
   return (
-    <BrowserRouter>
+    <Router>
       <Suspense
         fallback={
           <div className="p-8 text-text-muted" role="status">
@@ -46,7 +47,7 @@ function App() {
         }
       >
         <Routes>
-          <Route path="/sign-in" element={isLocal ? <LocalLogin /> : <SignInRoute />} />
+          {import.meta.env.MODE !== "ios" && <Route path="/sign-in" element={isLocal ? <LocalLogin /> : <SignInRoute />} />}
           <Route element={<AppShell />}>
             {!isLocal && <Route path="/plaid/callback" element={<PlaidCallback />} />}
             <Route path="/" element={<DashboardRoute />} />
@@ -81,7 +82,7 @@ function App() {
           </Route>
         </Routes>
       </Suspense>
-    </BrowserRouter>
+    </Router>
   );
 }
 

@@ -22,6 +22,25 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>FinSupabaseRef</key>
+	<string>$(FIN_SUPABASE_REF)</string>
+	<key>FinSupabaseKey</key>
+	<string>$(FIN_SUPABASE_KEY)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).login</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			</array>
+		</dict>
+	</array>
+	<key>FinMobileOrigin</key>
+	<string>$(FIN_MOBILE_ORIGIN)</string>
+	<key>FinSubscription</key>
+	<string>$(FIN_SUBSCRIPTION)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock your personal Fin workspace.</string>
 	<key>NSLocalNetworkUsageDescription</key>

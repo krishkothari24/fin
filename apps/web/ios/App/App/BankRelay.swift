@@ -14,32 +14,14 @@ enum BankRelayError: Error {
 }
 
 final class BankRelay: NSObject, URLSessionTaskDelegate {
-    struct RemoteAccount: Decodable {
+    struct RemoteAccount: Codable {
         let id: String
         let name: String
         let type: String?
-    }
-
-    struct Reply<Batch: Decodable>: Decodable {
-        enum State: String, Decodable { case ready, preparing, reconnect }
-        private enum CodingKeys: String, CodingKey { case state }
-        let state: State
-        let batch: Batch?
-
-        init(from decoder: Decoder) throws {
-            state = try decoder.container(keyedBy: CodingKeys.self).decode(State.self, forKey: .state)
-            batch = state == .ready ? try Batch(from: decoder) : nil
-        }
-    }
-
-    struct SyncResult: Encodable {
-        struct Outcome: Encodable {
-            let name: String
-            let state: String
-        }
-
-        let overview: LedgerOverview
-        let outcomes: [Outcome]
+        let institution: String?
+        let mask: String?
+        let subtype: String?
+        let metadata: String?
     }
 
     private static var keychainQuery: [String: Any] {
@@ -109,21 +91,23 @@ final class BankRelay: NSObject, URLSessionTaskDelegate {
         try await request(origin: pairing.origin, endpoint: "accounts", token: pairing.token, body: [:])
     }
 
-    func changes(_ pairing: BankPairing, id: String, cursor: String?) async throws -> Reply<BankSyncBatch> {
+    func batch(_ pairing: BankPairing, id: String, investment: Bool, cursor: String?) async throws -> String {
         var body = ["accountId": id]
-        if let cursor { body["cursor"] = cursor }
-        return try await request(origin: pairing.origin, endpoint: "changes", token: pairing.token, body: body)
-    }
-
-    func investments(_ pairing: BankPairing, id: String, through: String?) async throws -> Reply<InvestmentSyncBatch> {
-        var body = ["accountId": id]
-        if let through { body["through"] = through }
-        return try await request(origin: pairing.origin, endpoint: "investments", token: pairing.token, body: body, timeout: 165)
+        if let cursor { body[investment ? "through" : "cursor"] = cursor }
+        let data = try await response(origin: pairing.origin, endpoint: investment ? "investments" : "changes",
+                                      token: pairing.token, body: body, timeout: investment ? 165 : 90)
+        guard let payload = String(data: data, encoding: .utf8) else { throw BankRelayError.rejected }
+        return payload
     }
 
     private func request<T: Decodable>(
         origin: URL, endpoint: String, token: String?, body: [String: String], timeout: TimeInterval = 90
     ) async throws -> T {
+        let data = try await response(origin: origin, endpoint: endpoint, token: token, body: body, timeout: timeout)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func response(origin: URL, endpoint: String, token: String?, body: [String: String], timeout: TimeInterval) async throws -> Data {
         let url = origin.appendingPathComponent("api/local/iphone-sync/" + endpoint)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = "POST"
@@ -143,7 +127,7 @@ final class BankRelay: NSObject, URLSessionTaskDelegate {
         guard (200..<300).contains(response.statusCode), data.count <= 32_000_000 else {
             throw BankRelayError.rejected
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
     }
 
     func urlSession(

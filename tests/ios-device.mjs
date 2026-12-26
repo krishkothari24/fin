@@ -1,0 +1,291 @@
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,readdirSync,readFileSync,rmSync,createReadStream,statSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve,extname} from "node:path";
+import {test} from "node:test";
+import {chromium} from "@playwright/test";
+import {encryptCopy,decryptCopy} from "../apps/web/src/lib/phone-backup.ts";
+
+const root=resolve("apps/web/dist-ios");
+const engine=readdirSync(join(root,"assets")).find(name=>/^engine-.*\.js$/.test(name));
+assert(engine,"Build iOS first.");
+const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".wasm":"application/wasm",".svg":"image/svg+xml",".woff2":"font/woff2"};
+
+async function browserTest(t,code){
+  const errors=[];
+  const server=createServer((request,response)=>{
+    const file=resolve(root,"."+(request.url==="/"?"/index.html":request.url.split("?")[0]));
+    if(!file.startsWith(root+"/")||!statSync(file,{throwIfNoEntry:false})?.isFile()){
+      response.writeHead(404).end();return;
+    }
+    response.writeHead(200,{"Content-Type":types[extname(file)]??"application/octet-stream"});
+    createReadStream(file).pipe(response);
+  });
+  await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+  t.after(()=>server.close());
+  const url="http://127.0.0.1:"+server.address().port+"/";
+  const browser=await chromium.launch({channel:process.env.FIN_IOS_BROWSER||"chrome",headless:true});
+  t.after(()=>browser.close());
+  async function open(width=390){
+    const page=await browser.newPage({viewport:{width,height:width===690?320:844},isMobile:true,hasTouch:true,colorScheme:width===390?"dark":"light"});
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.route("**/*",route=>{
+      const req=route.request();
+      if(req.url().startsWith(url)&&!req.url().includes("/api/")&&req.method()==="GET")return route.continue();
+      errors.push("Unexpected request outside bundled assets");return route.abort();
+    });
+    await page.goto(url);
+    return page;
+  }
+  await code(open);
+  assert.deepEqual(errors,[]);
+}
+
+// Keep full precision and ordering. Only generation times differ between the
+// Mac and phone. A changed amount, transaction identity or CSV fails the test.
+function comparable(data){
+  return JSON.parse(JSON.stringify(data,(k,v)=>k==="asOf"&&typeof v==="string"&&v.includes("T")?v.slice(0,10):v));
+}
+test("Mac Postgres → password-protected transfer → phone query parity",async t=>{
+  const temp=mkdtempSync(join(tmpdir(),"fin-transfer-"));
+  t.after(()=>rmSync(temp,{recursive:true,force:true}));
+  const file=join(temp,"fixture.json");
+  execFileSync("pnpm",["--filter","@fin/api","exec","ts-node","scripts/ios-mac-fixture.ts",file],{stdio:"inherit"});
+  const {copy,expected}=JSON.parse(readFileSync(file,"utf8"));
+  const password="fictional transfer phrase";
+  const fileData=await encryptCopy(JSON.stringify(copy),password);
+  assert(!fileData.includes("Fixture"));
+  assert.notEqual(fileData,await encryptCopy(JSON.stringify(copy),password));
+  await assert.rejects(()=>decryptCopy(fileData,password+"!"));
+  await assert.rejects(()=>decryptCopy(fileData.slice(0,-8)+"AA",password));
+  const plain=await decryptCopy(fileData,password);
+  await browserTest(t,async open=>{
+    const page=await open();
+    const actual=await page.evaluate(async({plain,engine,paths})=>{
+      const {start}=await import("/assets/"+engine);
+      let state={revision:0};
+      const bridge={
+        readWorkspace:async()=>state,
+        commitWorkspace:async({payload,revision})=>state={payload,revision:revision+1},
+      };
+      const phone=await start(bridge);
+      await phone.replace(plain);
+      phone.close();
+      const reopened=await start(bridge);
+      const actual={};
+      for(const path of paths){
+        try{actual[path]=await reopened.request("GET",path,{})}
+        catch(e){throw Error("Device read failed for "+path+": "+e.message)}
+      }
+      reopened.close();
+      return actual;
+    },{plain,engine,paths:Object.keys(expected)});
+    for(const [path,expectedValue] of Object.entries(expected)){
+      await t.test(path,()=>assert.deepEqual(comparable(actual[path]),comparable(expectedValue)));
+    }
+  });
+});
+
+test("personal edits, retry, scoped planning, bank and investment sync, migration and rollback",async t=>{
+  await browserTest(t,async open=>{
+    const page=await open();
+    const checks=await page.evaluate(async engine=>{
+      const {start}=await import("/assets/"+engine);
+      const passed=[];
+      function check(ok,name){if(!ok)throw Error(name);passed.push(name)}
+      async function rejects(fn,name){let failed=false;try{await fn()}catch{failed=true}check(failed,name)}
+      const day=n=>new Date(Date.now()-86400000*n).toISOString().slice(0,10);
+      let saved={revision:0},fail=false,connected=false,invalid=false;
+      const id=()=>crypto.randomUUID();
+      const calls=[];
+      const account={id:id(),type:"depository",name:"Bank",institution:"Fixture",metadata:JSON.stringify({days:30,createdAt:new Date().toISOString(),
+        recurring:[{plaidStreamId:"stream-1",direction:"outflow",description:"Phone",frequency:"MONTHLY",status:"MATURE",transactionIds:["hold"],
+          isActive:true,firstDate:day(90),lastDate:day(5),averageAmount:"15",lastAmount:"15",currency:"USD"}]})};
+      const batch={state:"ready",account:{...account,balance:"124.23"},startingCursor:null,cursor:"a",removed:[],historyPending:false,transactions:[{id:"hold",currency:"USD",amount:"3.01",name:"Cafe",date:day(1),pending:true}]};
+      const investment={id:id(),type:"investment",name:"Brokerage",institution:"Fixture"};
+      const loan={id:id(),type:"loan",name:"Student loan",metadata:JSON.stringify({balance:"123.45",
+        liability:{kind:"student",minimumPaymentAmount:"25",aprPercentage:"4.75",nextPaymentDueDate:day(-6)}})};
+      const security={id:"fund",tickerSymbol:"XYZ",type:"equity",currency:"USD",isCashEquivalent:false,closePrice:"42"};
+      const portfolio={state:"ready",account:{...investment,balance:"84",currency:"USD"},
+        holdings:[{accountId:investment.id,security,quantity:"2",institutionPrice:"42",priceDate:day(1),value:"84",costBasis:"82",currency:"USD",
+          taxLots:[{acquired:day(55),basis:"82",quantity:"2",value:"84",short:false}]}],
+        history:{start:day(60),end:day(1),transactions:[{id:"trade",accountId:investment.id,security,type:"buy",date:day(55),name:"Fixture trade",currency:"USD",amount:"82",quantity:"2",price:"41"}]}};
+      let accounts=[account,investment,loan];
+      const bridge={
+        serviceStatus:async()=>({connected}),
+        service:async({action,payload})=>{
+          const input=JSON.parse(payload);
+          calls.push({action,input});
+          if(action==="plan")return {payload:JSON.stringify({
+            receipt:{reason:"manual",model:"luna",calls:1,inputTokens:5,outputTokens:8,metricsSent:false,estimatedUsd:"0.0000045",reservedUsd:"0.00"},
+            proposal:{tool:invalid?"delete":"transactions",also:[],merchant:"",account:"",ticker:"",start:"",end:"",parts:[]}
+          })};
+          if(action==="accounts")return {payload:JSON.stringify({accounts,issues:[]})};
+          if(action==="batch")return {payload:JSON.stringify(batch)};
+          throw Error("Unexpected network action");
+        },
+        readWorkspace:async()=>saved,
+        commitWorkspace:async({revision,payload})=>{
+          if(fail||revision!==saved.revision)throw Error("IO failure");
+          saved={revision:revision+1,payload};return saved
+        },
+        relayAccounts:async()=>({accounts}),
+        relayBatch:async({investment})=>({payload:JSON.stringify(investment?portfolio:batch)})
+      };
+      let phone=await start(bridge);
+      const run=(m,p,b={})=>phone.request(m,p,b).catch(e=>{throw Error(m+" "+p+": "+e.message)});
+      const get=p=>run("GET",p);
+      const post=(p,b)=>run("POST",p,b);
+      const acc=await post("/imports/accounts",{kind:"checking",name:"iPhone cash",institution:"Test",balance:"999999999999999.9999"});
+      const path="/imports/"+acc.id;
+      const csv={kind:"transactions",csv:"Date,Description,Amount,Category,Time,ID\n"+day(9)+",Cafe,-9.99,Food,10:01,x1"};
+      const preview=await post(path,csv);
+      check(preview.changes===1&&!preview.applied,"manual account import preview");
+      check((await get("/transactions")).transactions.length===0,"preview does not post");
+      await post(path,{...csv,confirmation:preview.confirmation});
+      const duplicate=await post(path,csv);
+      check(duplicate.duplicates===1&&duplicate.changes===0,"import retry is a duplicate");
+      const txn=(await get("/transactions")).transactions[0];
+      await run("PATCH","/transactions/"+txn.id,{note:"fixture",tags:["food"],useMerchantRule:true,categoryOverride:"FOOD_AND_DRINK"});
+      await run("PUT","/transactions/"+txn.id+"/splits",{splits:[{amount:"2",category:"GENERAL_MERCHANDISE"},{amount:"7.99",category:"FOOD_AND_DRINK"}]});
+      check((await get("/transactions/merchant-rules")).length===1,"merchant rule saved");
+      await post("/goals",{kind:"savings",name:"Rainy day",targetAmount:"1500",linkedAccountId:acc.id});
+      check((await get("/goals")).length===1,"savings goal linked to local account");
+      const sync=await phone.sync();
+      check(sync.length===3&&sync.every(r=>r.state==="ready"),"initial bank, debt and investment sync "+JSON.stringify(sync));
+      const holdings=await get("/investments/holdings");
+      check(holdings.holdings[0].taxLots[0].basis==="82"&&holdings.holdings[0].gainLoss==="2","lot basis and gain");
+      check((await get("/liabilities")).liabilities[0].kind==="student","linked debt detail");
+      check((await get("/recurring")).outflows.length===1,"recurring streams");
+      const pending=(await get("/transactions?pending=true")).transactions[0];
+      await run("PATCH","/transactions/"+pending.id,{note:"bank fixture",tags:["food"]});
+      const history=portfolio.history;
+      portfolio.history=null;
+      batch.transactions[0]={...batch.transactions[0],id:"posted",pending:false,pendingId:"hold"};
+      batch.removed=["hold"];batch.startingCursor="a";batch.cursor="b";
+      fail=true;
+      const before=saved;
+      check((await phone.sync()).every(r=>r.state==="error")&&saved===before,"rejected native write keeps prior checkpoint");
+      fail=false;
+      check((await get("/transactions?pending=true")).transactions.length===1,"projection rolls back failed sync");
+      const posted=await phone.sync();
+      check(posted[0].state==="ready"&&posted[1].state==="history","partial brokerage history identified");
+      check((await get("/investments/transactions")).transactions.length===1,"partial history does not delete activity");
+      check((await phone.sync())[0].state==="error","stale bank cursor rejected");
+      batch.startingCursor="b";
+      portfolio.history=history;
+      check((await phone.sync()).every(r=>r.state==="ready"),"successful sync replay");
+      check((await get("/investments/transactions")).transactions.length===1,"investment retry does not duplicate trades");
+      const historyPath="/imports/"+account.id+"/history";
+      const statement={kind:"transactions",csv:"Date,Description,Amount\n"+day(65)+",Statement,-8.10\n"+day(1)+",Cafe,-3.01"};
+      const draft=await post(historyPath,statement);
+      check(draft.changes===1&&draft.history.outside===1,"linked import protects existing bank window");
+      await post(historyPath,{...statement,confirmation:draft.confirmation});
+      check((await post(historyPath,statement)).duplicates===1,"linked import deduplication");
+      const copy=await phone.backup();
+      check(copy.includes("999999999999999.9999"),"exact monetary precision");
+      phone.close();
+      await rejects(()=>get("/accounts"),"closed ledger rejects reads");
+      phone=await start(bridge);
+      const txs=(await get("/transactions")).transactions;
+      check(txs.length===3&&txs.find(t=>t.id===txn.id)?.splits.length===2,"splits survive reopen");
+      const edit=txs.find(t=>t.id===pending.id);
+      check(edit&&!edit.pending&&edit.note==="bank fixture"&&edit.tags.includes("food"),"pending to posted retains notes and tags");
+      check((await get("/accounts")).find(a=>a.id===acc.id)?.currentBalance==="999999999999999.9999","precision after reopen");
+      const corrupt=JSON.parse(copy);
+      corrupt.tables.accounts="[]";
+      await rejects(()=>phone.replace(JSON.stringify(corrupt)),"corrupt restore rejected");
+      check((await get("/transactions")).transactions.length===3,"failed restore keeps ledger");
+      await phone.replace(copy);
+      fail=true;
+      await rejects(()=>run("PUT","/budgets/FOOD_AND_DRINK",{monthlyLimit:"42"}),"budget IO failure");
+      fail=false;
+      check((await get("/budgets")).budgets.length===0,"failed budget rolled back");
+      await run("PUT","/budgets/FOOD_AND_DRINK",{monthlyLimit:"43"});
+      check((await get("/budgets")).budgets[0].monthlyLimit==="43","budget retry");
+      const question={scope:"finance",question:"Show my transactions"};
+      const local=await post("/advisor",question);
+      check(!!local.answer&&!calls.length,"offline Ask Fin avoids the network");
+      const route=phone.allowPlanning("luna");
+      await post("/advisor",{...question,route,question:"My account number is private"});
+      await post("/advisor",{...question,route,scope:"portfolio",question:"Show my groceries"});
+      check(!calls.length,"sensitive and out-of-scope questions stay local");
+      const remote=await post("/advisor",{...question,route});
+      check(remote.routing?.calls===1&&calls.length===1,"explicit opt-in permits a planning request");
+      check(Object.keys(calls[0].input).sort().join(",")==="id,question,scope","no ledger or assistant memory sent");
+      invalid=true;
+      const fallback=await post("/advisor",{...question,route});
+      check(fallback.routing?.error==="format"&&!!fallback.answer,"invalid model proposal falls back to built-in");
+      phone.allowPlanning();
+      await post("/advisor",{...question,route});
+      check(calls.length===2,"turning off planning blocks stale route");
+      connected=true;
+      accounts=[{...account,connection:id()}];
+      check((await phone.sync())[0].state==="ready"&&calls.at(-1).input.connection===accounts[0].connection,"standalone sync uses authorized connection");
+      batch.transactions=[];batch.removed=["posted"];
+      await phone.sync();
+      check((await get("/transactions")).transactions.length===2,"bank removal excludes only the matching record");
+      phone.close();
+      const old=id().toUpperCase(),oldTxn=id().toUpperCase();
+      const bytes=new TextEncoder().encode(JSON.stringify([old,"transactions","x1"]));
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+      const legacy={
+        accounts:[{id:old,name:"Original",opening_units:"1000000"}],
+        transactions:[{id:oldTxn,account_id:old,amount_units:"99900",date:day(9),name:"Cafe",currency:"USD",import_key:"import:"+digest+":0"}],
+        transaction_details:[{transaction_id:oldTxn,note:"legacy",tags:'["food"]'}],
+        monthly_budgets:[{category:"FOOD_AND_DRINK",limit_units:"750000"}],
+        manual_assets:[{id:id(),name:"Test asset",kind:"asset",category:"other",value_units:"125000"}],
+        bank_accounts:[],investment_accounts:[],investment_holdings:[],investment_activity:[]
+      };
+      saved={revision:0,legacy:JSON.stringify(legacy)};
+      connected=false;
+      phone=await start(bridge);
+      check(saved.revision===1&&(await get("/accounts"))[0].currentBalance==="90.01","upgrade from Swift ledger keeps balance");
+      check((await get("/transactions")).transactions[0].note==="legacy","upgrade preserves annotations");
+      check((await post("/imports/"+old.toLowerCase(),csv)).duplicates===1,"legacy upper-case identity remains deduplicated");
+      phone.close();
+      return passed;
+    },engine);
+    t.diagnostic(checks.length+" persistence, edit, sync, planning and upgrade checks passed");
+  });
+});
+
+test("sample workspace navigation fits a small phone, dark portrait and landscape",async t=>{
+  await browserTest(t,async open=>{
+    const pages=[
+      ["Overview"],["Accounts"],["Transactions"],["Cash flow"],["Investments"],["Bills & subscriptions"],
+      ["Monthly report","Reports"],["Monthly close","Reports"],["Net worth","Reports"],["Spending","Reports"],
+      ["Cash forecast","Planning"],["Budgets","Planning"],["Goals","Planning"],["Liabilities","Planning"],
+      ["Manual assets","Planning"],["Ask Fin"],["Settings"]
+    ];
+    for(const width of [320,390,690]){
+      const page=await open(width);
+      await page.getByText("Explore sample workspace").click();
+      await page.getByText("Net cash flow",{exact:true}).first().waitFor();
+      for(const [name,menu] of pages){
+        if(name!=="Overview"){
+          await page.getByRole("button",{name:"Open navigation"}).click();
+          const nav=page.getByRole("dialog");
+          const link=nav.getByRole("link",{name,exact:true});
+          if(menu&&!(await link.isVisible()))await nav.getByRole("button",{name:menu,exact:true}).click();
+          await link.click({timeout:5000});
+          await nav.waitFor({state:"hidden"});
+        }
+        await page.locator("main h1").first().waitFor({timeout:10000});
+        // Wait for charts and asynchronously loaded values before measuring.
+        await page.waitForTimeout(300);
+        const state=await page.evaluate(()=>{
+          const main=document.querySelector("main");
+          return {heading:main.querySelector("h1")?.textContent,overflow:main.scrollWidth-main.clientWidth,
+            error:document.querySelector("[role=alert]")?.innerText};
+        });
+        assert(state.heading&&state.overflow<=1&&!state.error,JSON.stringify({width,name,state}));
+        if(process.env.FIN_IOS_SCREENSHOTS)await page.screenshot({path:join(process.env.FIN_IOS_SCREENSHOTS,width+"-"+name+".png")});
+      }
+      await page.close();
+    }
+    t.diagnostic(pages.length*3+" mobile route and viewport combinations");
+  });
+});

@@ -1,3 +1,4 @@
+import ts from "typescript";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
@@ -8,8 +9,22 @@ let publicConfig: Record<string, string>;
 export default defineConfig(({ mode }) => ({
   // The private launcher supplies the full public configuration itself.
   envDir: mode === "ios" || process.env.VITE_FIN_LOCAL === "true" ? false : undefined,
+  define: mode === "ios" ? { "import.meta.env.VITE_FIN_LOCAL": '"true"' } : undefined,
   build: mode === "ios" ? { outDir: "dist-ios", target: "safari17" } : undefined,
   plugins: [
+    {
+      name: "device-finance-services",
+      enforce: "pre",
+      transform(code, id) {
+        if (mode !== "ios" || !id.includes("/apps/api/") || !id.endsWith(".ts")) return;
+        // Server dependency injection relies on emitted type metadata. On the
+        // phone dependencies are explicit, so type-only imports must disappear.
+        return ts.transpileModule(code, { compilerOptions: {
+          experimentalDecorators: true, emitDecoratorMetadata: false,
+          module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022
+        }}).outputText;
+      }
+    },
     react(),
     tailwindcss(),
     {
@@ -23,7 +38,7 @@ export default defineConfig(({ mode }) => ({
             .replace("/src/main.tsx", "/src/ios/main.tsx")
             .replace("initial-scale=1.0", "initial-scale=1.0, viewport-fit=cover")
             .replace("<head>", `<head>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'" />`);
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'" />`);
         },
       },
     },
@@ -31,7 +46,7 @@ export default defineConfig(({ mode }) => ({
       name: "local-statement-reader",
       apply: "build",
       generateBundle() {
-        if (mode === "ios" || publicConfig.VITE_FIN_LOCAL !== "true") return;
+        if (mode !== "ios" && publicConfig.VITE_FIN_LOCAL !== "true") return;
         // A fixed path lets the trial allow only this worker in the CSP.
         this.emitFile({
           type: "asset",
@@ -100,6 +115,13 @@ export default defineConfig(({ mode }) => ({
   ],
   resolve: {
     alias: {
+      ...(mode === "ios" ? {
+        "fin-device": path.resolve(import.meta.dirname, "./engine/index.ts"),
+        "@prisma/client": path.resolve(import.meta.dirname, "../api/src/generated/phone/wasm.js"),
+        "node:crypto": path.resolve(import.meta.dirname, "./src/ios/crypto.ts"),
+        "@nestjs/common": path.resolve(import.meta.dirname, "./src/ios/service-runtime.ts"),
+        "csv-parse/sync": "csv-parse/browser/esm/sync",
+      } : {}),
       "@": path.resolve(import.meta.dirname, "./src"),
     },
   },

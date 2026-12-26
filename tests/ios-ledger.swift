@@ -12,6 +12,7 @@ struct LedgerSmoke {
         let id = try runLedger(path: path)
         // Emulate an installed version 1 workspace with financial rows already saved.
         execute(path: path, sql: """
+            DROP TABLE workspace;
             DROP TABLE transaction_details;
             DROP TABLE bank_accounts;
             DROP TABLE investment_activity;
@@ -40,6 +41,22 @@ struct LedgerSmoke {
         precondition(edited?.category == "FOOD_AND_DRINK" && edited?.note == "Personal note" && edited?.tags == ["reviewed"])
         let unchangedBalance = try reopened.overview().cashBalance
         precondition(unchangedBalance == "95.7499")
+
+        let legacy = try reopened.readWorkspace()
+        precondition(legacy.revision == 0 && legacy.legacy!.contains("Personal note"))
+        let copy = #"{"version":1,"tables":{"transactions":"[]"},"sync":"[]"}"#
+        expectFailure { try reopened.commitWorkspace(revision: 0, payload: "truncated") }
+        let original = try reopened.readWorkspace()
+        precondition(original.legacy!.contains("Personal note"))
+        let saved = try reopened.commitWorkspace(revision: 0, payload: copy)
+        precondition(saved == 1)
+        expectFailure { try reopened.commitWorkspace(revision: 0, payload: copy) }
+        expectFailure { try reopened.commitWorkspace(revision: 1, payload: #"{"version":2}"#) }
+        let verified = try LedgerStore(path: path).readWorkspace()
+        precondition(verified.revision == 1 && verified.payload == copy)
+        try reopened.resetWorkspace()
+        let erased = try LedgerStore(path: path).readWorkspace()
+        precondition(erased.revision == 0 && !erased.legacy!.contains("Personal note"))
 
         // An app downgrade must refuse a newer schema without rewriting its data.
         execute(path: path, sql: "PRAGMA user_version = 99")

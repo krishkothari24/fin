@@ -1,0 +1,5 @@
+{
+ "extends":"../../../tsconfig.base.json",
+ "compilerOptions":{"paths":{"@prisma/client":["../../api/src/generated/phone/index.d.ts"]},"module":"esnext","moduleResolution":"bundler","types":["node","vite/client"],"lib":["ES2023","DOM"],"noEmit":true,"experimentalDecorators":true,"emitDecoratorMetadata":false},
+ "include":["*.ts"]
+}

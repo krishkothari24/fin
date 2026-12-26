@@ -173,6 +173,20 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
                     <div className="muted max-w-[190px] truncate" title={h.security.name ?? ""}>
                       {h.security.name}
                     </div>
+                    {!!h.taxLots?.length && (
+                      <details className="mt-1 max-w-52 whitespace-normal">
+                        <summary className="cursor-pointer py-2 text-accent">
+                          {h.taxLots.length} tax {h.taxLots.length === 1 ? "lot" : "lots"}
+                        </summary>
+                        {h.taxLots.map((lot, index) => (
+                          <div key={index} className="border-t py-2 text-xs">
+                            <p>{lot.acquired ? formatDate(lot.acquired) : "Date unknown"}{lot.short ? " · Short position" : ""}</p>
+                            <p>{lot.quantity ?? "—"} units · Basis {fmt(lot.basis)}</p>
+                            <p>Value {fmt(lot.value)}</p>
+                          </div>
+                        ))}
+                      </details>
+                    )}
                   </td>
                   <td title={a?.institution ?? undefined}>{a?.name}</td>
                   <td>{h.quantity ?? "—"}</td>

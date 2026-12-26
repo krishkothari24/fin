@@ -1,16 +1,19 @@
 # Fin for iPhone
 
-Ship an iPhone-first Fin with a financial ledger stored on the device, bank sync through Plaid, and optional Ask Fin through OpenAI. Reuse the React interface and financial calculations where practical. Keep the service small enough that operating Fin does not require maintaining a central copy of each customer's transaction history.
+Fin is an iPhone app. The phone stores financial history, balances, edits, budgets, investments and preferences. Standalone bank sync works with Plaid Sandbox while the Mac is off. [Development notes](./IOS-DEVELOPMENT.md)
 
-## Current status
+## Checkpoint · 26 December 2026
 
-Fin Dev builds and launches on the iPhone 17 simulator. It targets iOS 17 or later and includes an offline sample workspace and a separate personal workspace. The first TestFlight pilot is scoped to the full iPhone app, including paid Ask Fin, for a small invite-only group. Account enrollment and release configuration are deferred. [Build instructions and owner checklist](./IOS-DEVELOPMENT.md)
+- **Working locally** — The iPhone simulator runs the shared finance screens, sample data and a separate personal workspace with device authentication and local storage. A password-protected Mac export can restore history and edits on the phone. A synthetic transfer matched 25 Mac queries. The export excludes Plaid access tokens.
+- **Bank transfer draft** — The local transfer code checks the six existing Plaid Items and original account IDs together. Two focused tests with fake data passed, including rejection of changed accounts and the wrong owner. The API type check passed. No real connection has been moved, removed or recreated. The device-wide Mac pairing is disabled for signed-in profiles to protect account isolation.
+- **Login checkpoint** — The Google sign-in screen is installed on the iPhone 17 simulator. Google and new signups are enabled in the existing Fin Supabase project. The app uses the system authentication sheet, PKCE and a device-only Keychain session. Each Supabase user has a separate local database. Sign out before switching users on the same phone.
+- **Isolation verified with test identities** — The simulator saved different accounts and balances, signed out between users, reopened both profiles and confirmed each could see only its own data. The test used simulated Google and Supabase responses with real Keychain, passcode and SQLite operations.
+- **Google sign-in verified** — [Fin’s Supabase settings](https://supabase.com/dashboard/project/mzpnqhqgclmqddktbcvf/auth/url-configuration) allow the exact Debug and Release return URLs. Existing web settings are unchanged. After the owner completed Google sign-in on the iPhone simulator, Supabase recorded a confirmed Google identity and an active session from the iOS app. Both callback URLs also passed a cancellation check. See [login setup](./IOS-DEVELOPMENT.md). Apple remains disabled.
+- **Standalone Plaid Sandbox verified** — The iPhone simulator linked a test checking account through Fin’s Supabase function. After two refreshes its local database held one $110 balance and 18 distinct transactions. A second signed-in test user had an empty profile and could neither sync nor disconnect the first user’s bank. The native Plaid Link sheet opened and the app locked on backgrounding. The full connection test used Plaid’s one-tap Sandbox API. Interactive bank authorization and production OAuth remain unverified. The six existing connections and Mac export were untouched.
+- **Design follow-up** — Rework the welcome screen, first sign-in, empty dashboard, populated home screen and navigation for iPhone. Give one action priority on each screen. Review [Monarch's mobile dashboard](https://help.monarch.com/hc/en-us/articles/360058127551-Customizing-Your-Dashboard) for inspiration. Revisit the logo separately.
+- **Later checkpoints** — With explicit owner approval, transfer the six existing Items and privately restore the Mac export, then verify counts and edits before retiring the Mac. Confirm signing, provider configuration, privacy disclosures and device behavior before TestFlight. No upload or paid setup has occurred.
 
-The personal workspace supports manual USD cash accounts, transaction history and edits, CSV/OFX/QFX previews and imports for manual accounts, monthly cash flow, budgets, investments, and current net worth. The Mac and iPhone share statement parsing, import identity, holdings totals, and budget calculations.
-
-The development relay pairs the phone with an unlocked Mac and reuses its existing Plaid connections for USD bank, credit, and brokerage accounts. The phone keeps bank cursors and investment history coverage in SQLite. Brokerage sync includes balances, positions, cost basis, available tax lots, and investment activity. The standalone relay and native Link remain part of the release scope.
-
-The API test suite, SQLite checks, and simulator build passed. UI flows and sync behavior were checked with fixtures. Live sync, signing, and recovery on a physical iPhone still need verification.
+The release checklist below describes the target. The checkpoint above records what has been verified.
 
 ## iOS app and navigation
 

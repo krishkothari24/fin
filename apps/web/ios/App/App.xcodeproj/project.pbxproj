@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		3EC708FFF5709D37F4529C94 /* FinUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCD11871F020DA417ADFF27 /* FinUITests.swift */; };
+		4438455AFE7B0A62E0BD2A1E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD3C433608A84F072F79253D /* Foundation.framework */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -22,10 +24,27 @@
 		AA0000000000000000000003 /* BankSyncBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000103 /* BankSyncBatch.swift */; };
 		AA0000000000000000000004 /* BankRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000104 /* BankRelay.swift */; };
 		AA0000000000000000000005 /* InvestmentSyncBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* InvestmentSyncBatch.swift */; };
+		BB0000000000000000000001 /* LinkKit in Frameworks */ = {isa = PBXBuildFile; productRef = BB0000000000000000000002 /* LinkKit */; };
+		BE20B484250DCCCE6C3134E3 /* MobileRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE858A645DF073FF692DC10 /* MobileRelay.swift */; };
+		D15686DCD3DE4F80B4BBE4EF /* FinLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80F9D5A127E5776663E08C9 /* FinLogin.swift */; };
+		ECC2324FEF09E03B3269AD7B /* LoginFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6A69F36B5087164B62368BD /* LoginFixture.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		0637D364D08D38FF66BA7342 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 504EC3031FED79650016851F;
+			remoteInfo = App;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		2053EDFC99A730CDEC75FCFB /* Fin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Fin.xcconfig; sourceTree = "<group>"; };
+		26439D6BA8A56A703775EF7C /* Connected.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Connected.entitlements; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		4FE858A645DF073FF692DC10 /* MobileRelay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileRelay.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -36,11 +55,16 @@
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A6A69F36B5087164B62368BD /* LoginFixture.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoginFixture.swift; sourceTree = "<group>"; };
 		AA0000000000000000000101 /* LedgerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerStore.swift; sourceTree = "<group>"; };
 		AA0000000000000000000102 /* LedgerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerPlugin.swift; sourceTree = "<group>"; };
 		AA0000000000000000000103 /* BankSyncBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankSyncBatch.swift; sourceTree = "<group>"; };
 		AA0000000000000000000104 /* BankRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankRelay.swift; sourceTree = "<group>"; };
 		AA0000000000000000000105 /* InvestmentSyncBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentSyncBatch.swift; sourceTree = "<group>"; };
+		C80F9D5A127E5776663E08C9 /* FinLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinLogin.swift; sourceTree = "<group>"; };
+		CD3C433608A84F072F79253D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		F10046E0121413027DC2A345 /* FinUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FinUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FDCD11871F020DA417ADFF27 /* FinUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -49,6 +73,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				BB0000000000000000000001 /* LinkKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		96C572EF38DAD7C3992C0920 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4438455AFE7B0A62E0BD2A1E /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -60,6 +93,9 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				8826DFBC37B9F52D3801B2FF /* Frameworks */,
+				E4D947934BFA9148D93B1A55 /* FinUITests */,
+				2053EDFC99A730CDEC75FCFB /* Fin.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -67,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				F10046E0121413027DC2A345 /* FinUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,8 +126,37 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				4FE858A645DF073FF692DC10 /* MobileRelay.swift */,
+				26439D6BA8A56A703775EF7C /* Connected.entitlements */,
+				C80F9D5A127E5776663E08C9 /* FinLogin.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		7D7F19DC2A961B5A4D75CF08 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				CD3C433608A84F072F79253D /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		8826DFBC37B9F52D3801B2FF /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				7D7F19DC2A961B5A4D75CF08 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E4D947934BFA9148D93B1A55 /* FinUITests */ = {
+			isa = PBXGroup;
+			children = (
+				FDCD11871F020DA417ADFF27 /* FinUITests.swift */,
+				A6A69F36B5087164B62368BD /* LoginFixture.swift */,
+			);
+			name = FinUITests;
+			path = FinUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -110,11 +176,30 @@
 			);
 			name = App;
 			packageProductDependencies = (
+				BB0000000000000000000002 /* LinkKit */,
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		8D9B4FA1F55631496A0D6459 /* FinUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8CAB224BB55DC393CCD67992 /* Build configuration list for PBXNativeTarget "FinUITests" */;
+			buildPhases = (
+				EAC116F309F7E0878BA21784 /* Sources */,
+				96C572EF38DAD7C3992C0920 /* Frameworks */,
+				891EAC4117A9A30B7E30BC77 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6BF53C0AB59B62296DC501CA /* PBXTargetDependency */,
+			);
+			name = FinUITests;
+			productName = FinUITests;
+			productReference = F10046E0121413027DC2A345 /* FinUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -142,6 +227,7 @@
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
+				BB0000000000000000000003 /* XCRemoteSwiftPackageReference "plaid-link-ios-spm" */,
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
@@ -149,6 +235,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				8D9B4FA1F55631496A0D6459 /* FinUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -163,6 +250,13 @@
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		891EAC4117A9A30B7E30BC77 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -182,10 +276,30 @@
 				AA0000000000000000000005 /* InvestmentSyncBatch.swift in Sources */,
 				AA0000000000000000000003 /* BankSyncBatch.swift in Sources */,
 				AA0000000000000000000001 /* LedgerStore.swift in Sources */,
+				BE20B484250DCCCE6C3134E3 /* MobileRelay.swift in Sources */,
+				D15686DCD3DE4F80B4BBE4EF /* FinLogin.swift in Sources */,
+				ECC2324FEF09E03B3269AD7B /* LoginFixture.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EAC116F309F7E0878BA21784 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3EC708FFF5709D37F4529C94 /* FinUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		6BF53C0AB59B62296DC501CA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = App;
+			target = 504EC3031FED79650016851F /* App */;
+			targetProxy = 0637D364D08D38FF66BA7342 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
@@ -309,6 +423,7 @@
 		};
 		504EC3171FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2053EDFC99A730CDEC75FCFB /* Fin.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -331,6 +446,7 @@
 		};
 		504EC3181FED79650016851F /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2053EDFC99A730CDEC75FCFB /* Fin.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -348,6 +464,39 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		94E32CFEC2BE9550EA2CB359 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.krishkothari.fin.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = App;
+			};
+			name = Debug;
+		};
+		FA4E2E668C043527F4FFC6BE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.krishkothari.fin.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = App;
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -372,6 +521,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		8CAB224BB55DC393CCD67992 /* Build configuration list for PBXNativeTarget "FinUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA4E2E668C043527F4FFC6BE /* Release */,
+				94E32CFEC2BE9550EA2CB359 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -381,11 +539,27 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		BB0000000000000000000003 /* XCRemoteSwiftPackageReference "plaid-link-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/plaid/plaid-link-ios-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 6.5.10;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		BB0000000000000000000002 /* LinkKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB0000000000000000000003 /* XCRemoteSwiftPackageReference "plaid-link-ios-spm" */;
+			productName = LinkKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
