@@ -1,3 +1,5 @@
+import { statementFingerprint } from "./statement-fingerprint";
+
 // Restricted statement reader for downloaded bank/card OFX and QFX files.
 // Read raw text as data only. No XML entity resolution or external resources.
 // OFX 1.x omits closing tags for scalar values. Aggregate delimiters are
@@ -41,11 +43,6 @@ function decode(bytes: Uint8Array) {
   } catch {
     throw Error("Export the statement as UTF-8 or Windows-1252.");
   }
-}
-async function identifier(value: string) {
-  // Some institutions embed an account number inside the transaction ID.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return "ofx-" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 export async function readOfx(bytes: Uint8Array, accountType: string) {
   if (bytes.length > 1500000) throw Error("Use an OFX or QFX file under 1.5 MB.");
@@ -129,20 +126,18 @@ export async function readOfx(bytes: Uint8Array, accountType: string) {
   }
   if (stack.length || !seenStatement || !seenList || !currency) throw invalid();
   if (!rows.length) throw Error("No posted transactions found. Pending entries are skipped.");
-  const lines = await Promise.all(
-    rows.map(async (r, index) => {
-      const id = r.get("FITID");
-      const amount = r.get("TRNAMT");
-      const name = r.get("NAME") || r.get("MEMO") || (r.get("CHECKNUM") ? "Check " + r.get("CHECKNUM") : "");
-      if (!id || !name || !amount || !/^[-+]?\d+(?:\.\d+)?$/.test(amount))
-        throw Error("Check the ID, description and amount on statement entry " + (index + 1) + ".");
-      const posted = dateTime(r.get("DTPOSTED") ?? "");
-      const purchase = r.get("DTUSER") ? dateTime(r.get("DTUSER")!) : undefined;
-      return [posted.date, purchase?.date ?? "", purchase?.time ?? "", name, amount, await identifier(id)]
-        .map(quoted)
-        .join(",");
-    }),
-  );
+  const lines = rows.map((r, index) => {
+    const id = r.get("FITID");
+    const amount = r.get("TRNAMT");
+    const name = r.get("NAME") || r.get("MEMO") || (r.get("CHECKNUM") ? "Check " + r.get("CHECKNUM") : "");
+    if (!id || !name || !amount || !/^[-+]?\d+(?:\.\d+)?$/.test(amount))
+      throw Error("Check the ID, description and amount on statement entry " + (index + 1) + ".");
+    const posted = dateTime(r.get("DTPOSTED") ?? "");
+    const purchase = r.get("DTUSER") ? dateTime(r.get("DTUSER")!) : undefined;
+    return [posted.date, purchase?.date ?? "", purchase?.time ?? "", name, amount, "ofx-" + statementFingerprint(id)]
+      .map(quoted)
+      .join(",");
+  });
   const csv = ["Post Date,Transaction Date,Time,Description,Amount,ID", ...lines].join("\n");
   if (csv.length > 1500000) throw Error("Split this statement into smaller date ranges.");
   return { csv, suffix, count: lines.length, pending };

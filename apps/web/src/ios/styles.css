@@ -1,0 +1,175 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  font-size: 1rem;
+  -webkit-text-size-adjust: auto;
+  font: -apple-system-body;
+}
+
+.ios-shell {
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: calc(1rem + env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+    calc(1.5rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+}
+
+.ios-header,
+.ios-back,
+.ios-open-sample {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.ios-header {
+  font-size: 1.125em;
+  font-weight: 650;
+}
+
+.ios-welcome { margin-block-start: 3rem; }
+.ios-shell h1 { font-size: 2em; }
+.ios-shell h2 { font-size: 1.125em; }
+.ios-welcome p { margin-block: 0.75rem 1.5rem; color: var(--color-text-secondary); }
+
+.ios-open-sample,
+.ios-back {
+  min-height: 48px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.ios-open-sample {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-radius: 0.875rem;
+  background: #087463;
+  color: white;
+}
+
+.ios-open-sample span { flex: 1; }
+.ios-open-sample svg { flex-shrink: 0; }
+.ios-back { margin-block-start: 1rem; color: var(--color-accent); }
+
+.ios-section,
+.ios-balance { margin-block-start: 1.5rem; }
+
+.ios-balance,
+.ios-list {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.ios-balance { padding: 1rem; }
+.ios-balance p { font-size: 1.875em; font-weight: 680; overflow-wrap: anywhere; }
+.ios-list { margin-block-start: 0.5rem; }
+
+.ios-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.ios-list li + li { border-top: 1px solid var(--color-border-subtle); }
+.ios-list time { display: block; color: var(--color-text-secondary); font-size: 0.875em; }
+
+.ios-activity-name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+
+.ios-list .ios-editable-row { display: block; padding: 0; }
+
+.ios-activity-entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 44px;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  text-align: start;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #12201f;
+    --color-surface: #1b2b29;
+    --color-border-subtle: #354746;
+    --color-text-primary: #eaf1ef;
+    --color-text-secondary: #b3c5c1;
+    --color-accent: #9ce8c9;
+  }
+}
+
+.ios-open-sample + .ios-open-sample { margin-block-start: 0.75rem; }
+
+.ios-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-block-start: 1rem;
+}
+
+.ios-actions button {
+  min-height: 44px;
+  white-space: normal;
+}
+
+.ios-form {
+  margin-block-start: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 1rem;
+  background: var(--color-surface);
+}
+
+.ios-form fieldset,
+.ios-form label {
+  display: grid;
+  min-width: 0;
+  gap: 0.375rem;
+}
+
+.ios-form fieldset {
+  margin-block-start: 0.75rem;
+  gap: 0.75rem;
+}
+
+.ios-form .input {
+  min-height: 44px;
+  font-size: 1em;
+}
+
+.ios-form .ios-checkbox {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.5rem;
+}
+
+.ios-shell .ios-error { color: var(--color-danger); }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface-hover: #243733;
+    --color-control: #506762;
+    --color-text-faint: #a8bab6;
+    --color-danger: #ff9e90;
+  }
+}
+
+.ios-month-picker { margin-block-start: 0.75rem; }
+.ios-month-picker button { min-width: 44px; min-height: 44px; }
+.ios-cash-totals div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 1rem; }
+.ios-cash-totals div + div { border-top: 1px solid var(--color-border-subtle); }
+.ios-cash-totals dd { font-weight: 650; }
+
+.ios-investment-account { display: block; color: var(--color-text-secondary); font-size: 0.875em; }
+.ios-investment-details { padding: 0 0.75rem 0.75rem; }
+.ios-investment-details h3 { margin: 0.75rem 0.25rem 0; font-weight: 650; }
+
+.ios-budget-progress { flex-basis: 100%; width: 100%; height: 0.625rem; accent-color: var(--color-accent); }

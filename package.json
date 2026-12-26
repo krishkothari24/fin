@@ -17,6 +17,8 @@
     "api:dev": "pnpm --filter @fin/api start:dev",
     "api:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/api build",
     "web:build": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build",
+    "ios:sync": "pnpm --filter @fin/shared build && pnpm --filter @fin/web build:ios && pnpm --filter @fin/web exec cap sync ios",
+    "ios:open": "pnpm --filter @fin/web exec cap open ios",
     "local": "node scripts/local.mjs",
     "local:start": "node scripts/local.mjs --background",
     "local:status": "node scripts/local.mjs --status",

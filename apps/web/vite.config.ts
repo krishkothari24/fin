@@ -5,17 +5,33 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 let publicConfig: Record<string, string>;
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // The private launcher supplies the full public configuration itself.
-  envDir: process.env.VITE_FIN_LOCAL === "true" ? false : undefined,
+  envDir: mode === "ios" || process.env.VITE_FIN_LOCAL === "true" ? false : undefined,
+  build: mode === "ios" ? { outDir: "dist-ios", target: "safari17" } : undefined,
   plugins: [
     react(),
     tailwindcss(),
     {
+      name: "fin-ios-entry",
+      apply: "build",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          if (mode !== "ios") return html;
+          return html
+            .replace("/src/main.tsx", "/src/ios/main.tsx")
+            .replace("initial-scale=1.0", "initial-scale=1.0, viewport-fit=cover")
+            .replace("<head>", `<head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'" />`);
+        },
+      },
+    },
+    {
       name: "local-statement-reader",
       apply: "build",
       generateBundle() {
-        if (publicConfig.VITE_FIN_LOCAL !== "true") return;
+        if (mode === "ios" || publicConfig.VITE_FIN_LOCAL !== "true") return;
         // A fixed path lets the trial allow only this worker in the CSP.
         this.emitFile({
           type: "asset",
@@ -27,7 +43,7 @@ export default defineConfig({
     {
       name: "protect-public-settings",
       transformIndexHtml(html, ctx) {
-        if (ctx.server) return html;
+        if (mode === "ios" || ctx.server) return html;
         const env = publicConfig;
         if (!env || env.VITE_FIN_LOCAL === "true" || !env.VITE_SUPABASE_URL) return html;
         const origins = [env.VITE_SUPABASE_URL, env.VITE_API_BASE_URL]
@@ -117,4 +133,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

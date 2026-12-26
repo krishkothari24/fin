@@ -72,17 +72,7 @@ export class InvestmentsSyncService {
       skipped ??= code;
       return undefined;
     };
-    const ids = pins?.map((a) => a.plaidAccountId);
-    assertActive?.();
-    const snapshot = await (
-      ids ? this.plaid.investmentsHoldings(token, ids) : this.plaid.investmentsHoldings(token)
-    ).catch(skip);
-    assertActive?.();
-    if (pins && snapshot) {
-      checkPinnedAccounts(pins, snapshot.accounts);
-      if (snapshot.holdings.some((row) => !ids?.includes(row.account_id)))
-        throw Error("Unexpected holding account.");
-    }
+    const snapshot = await this.readHoldings(token, pins, assertActive).catch(skip);
     const firstLink = pins && item.investmentSyncVersion === 0;
     const history = await this.history(
       token,
@@ -131,6 +121,19 @@ export class InvestmentsSyncService {
           (result.skipped ? " (skipped: " + result.skipped + ")" : ""),
       );
     return result;
+  }
+
+  async readHoldings(token: string, pins?: PinnedAccount[], assertActive?: () => void) {
+    const ids = pins?.map((a) => a.plaidAccountId);
+    assertActive?.();
+    const snapshot = await (ids ? this.plaid.investmentsHoldings(token, ids) : this.plaid.investmentsHoldings(token));
+    assertActive?.();
+    if (pins) {
+      checkPinnedAccounts(pins, snapshot.accounts);
+      if (snapshot.holdings.some((row) => !ids?.includes(row.account_id)))
+        throw Error("Unexpected holding account.");
+    }
+    return snapshot;
   }
 
   private async history(
@@ -198,7 +201,16 @@ export class InvestmentsSyncService {
     pins: PinnedAccount[],
     window: { start: string; end: string; assertActive(): void },
   ) {
-    if (!this.plaid.trial || !investmentLink(pinnedKind(pins))) throw Error("Invalid investment selection.");
+    if (!this.plaid.trial) throw Error("Invalid investment selection.");
+    return this.readAccountHistory(token, pins, window);
+  }
+
+  async readAccountHistory(
+    token: string,
+    pins: PinnedAccount[],
+    window: { start: string; end: string; assertActive(): void },
+  ) {
+    if (!investmentLink(pinnedKind(pins))) throw Error("Invalid investment selection.");
     return this.history(
       token,
       (err) => {

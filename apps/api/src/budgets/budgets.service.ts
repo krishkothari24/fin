@@ -1,11 +1,9 @@
 import { today } from "../calendar";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { PLAID_PRIMARY_CATEGORIES, BudgetDto, BudgetsResponse } from "@fin/shared";
+import { budgetProgress, PLAID_PRIMARY_CATEGORIES, type BudgetDto, type BudgetsResponse } from "@fin/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { AggregationsService } from "../aggregations/aggregations.service";
-
-const ZERO = new Prisma.Decimal(0);
 
 /** First and last calendar day (inclusive) of a YYYY-MM month, as YYYY-MM-DD strings. */
 function monthRange(month: string): { start: string; end: string } {
@@ -38,19 +36,9 @@ export class BudgetsService {
     ]);
     const spendByCategory = new Map(spend.map((s) => [s.category, s.amount]));
 
-    const budgets: BudgetDto[] = rows.map((row) => {
-      const spent = new Prisma.Decimal(spendByCategory.get(row.category) ?? ZERO);
-      const limit = row.monthlyLimit;
-      const percentUsed = limit.isZero() ? 0 : spent.dividedBy(limit).times(100).toNumber();
-      return {
-        category: row.category,
-        monthlyLimit: limit.toString(),
-        spent: spent.toString(),
-        remaining: limit.minus(spent).toString(),
-        percentUsed,
-        currency: row.currency ?? "USD",
-      };
-    });
+    const budgets = rows.map((row) => budgetProgress(
+      row.category, row.monthlyLimit.toString(), spendByCategory.get(row.category) ?? "0", row.currency ?? "USD",
+    ));
 
     return { month: targetMonth, budgets };
   }
@@ -68,19 +56,10 @@ export class BudgetsService {
 
     const { start, end } = monthRange(currentMonth());
     const spend = await this.aggregations.spendingByCategory(userId, start, end);
-    const spent = new Prisma.Decimal(spend.find((s) => s.category === category)?.amount ?? ZERO);
-    const percentUsed = row.monthlyLimit.isZero()
-      ? 0
-      : spent.dividedBy(row.monthlyLimit).times(100).toNumber();
-
-    return {
-      category: row.category,
-      monthlyLimit: row.monthlyLimit.toString(),
-      spent: spent.toString(),
-      remaining: row.monthlyLimit.minus(spent).toString(),
-      percentUsed,
-      currency: row.currency ?? "USD",
-    };
+    return budgetProgress(
+      row.category, row.monthlyLimit.toString(),
+      spend.find((entry) => entry.category === category)?.amount ?? "0", row.currency ?? "USD",
+    );
   }
 
   async remove(userId: string, category: string): Promise<void> {

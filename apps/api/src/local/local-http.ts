@@ -43,11 +43,13 @@ export function applyLocalRoutes(app: NestExpressApplication, port: number, root
     const path = req.path.toLowerCase();
     const write = !["GET", "HEAD"].includes(req.method);
     const site = req.get("sec-fetch-site");
+    const phoneRelay = req.method === "POST" && !req.headers.origin && !site &&
+      /^\/api\/local\/iphone-sync\/(redeem|accounts|changes|investments)$/.test(path);
     if (
       req.headers.host !== host ||
       (req.headers.origin !== undefined && req.headers.origin !== origin) ||
       (path.startsWith("/api/") && site && site !== "same-origin" && site !== "none") ||
-      (trial && write && (req.headers.origin !== origin || (site && site !== "same-origin")))
+      (trial && write && !phoneRelay && (req.headers.origin !== origin || (site && site !== "same-origin")))
     ) {
       res.sendStatus(403);
       return;

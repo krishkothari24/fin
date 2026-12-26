@@ -1,3 +1,4 @@
+import { IPhonePairing } from "@/components/iphone-pairing";
 import { AiSettings } from "@/components/ai-settings";
 import { MemoryTab } from "@/components/advisor-memory";
 import { LastUpdated, SyncProgress } from "@/components/sync-progress";
@@ -308,6 +309,7 @@ function ConnectedAccountsTab() {
 
   return (
     <div className="flex flex-col gap-3">
+      {isLocal && session?.user.localPlaid === "production" && items.some((item) => item.source === "plaid") && <IPhonePairing />}
       {session?.user.localTrial && items.some((i) => i.source === "plaid" && i.accounts) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-md text-xs leading-5 text-text-muted">

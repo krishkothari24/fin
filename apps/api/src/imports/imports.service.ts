@@ -2,7 +2,7 @@ import { reprice } from "./prices";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { AccountKind, ImportInput, ImportResult, PositionDraft, PriceUpdateInput } from "@fin/shared";
+import { AccountKind, ImportInput, ImportResult, PositionDraft, PriceUpdateInput, importIdentity } from "@fin/shared";
 import { today } from "../calendar";
 import { PrismaService } from "../prisma/prisma.service";
 import { fingerprint, isoDate, parseImport, ParsedRow } from "./parse";
@@ -39,17 +39,7 @@ function groupPositions(rows: Position[]) {
 export function identify(entries: Entry[], accountId: string) {
   const occurrences = new Map<string, number>();
   return entries.map((entry) => {
-    const occurred = entry.kind === "transactions" ? (entry.authorizedDate ?? entry.date) : entry.date;
-    const id = fingerprint([
-      accountId,
-      entry.kind,
-      entry.externalId || [
-        occurred,
-        entry.name,
-        entry.amount,
-        entry.kind === "transactions" ? entry.time : [entry.ticker, entry.action, entry.quantity],
-      ],
-    ]);
+    const id = fingerprint(importIdentity(entry, accountId));
     const index = occurrences.get(id) ?? 0;
     if (entry.externalId && index) throw new BadRequestException("Duplicate transaction ID in this file.");
     occurrences.set(id, index + 1);

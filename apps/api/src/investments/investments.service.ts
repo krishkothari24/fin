@@ -3,7 +3,7 @@ import { assertRange } from "../aggregations/ledger";
 import { analyzePortfolio, parseTargets } from "./portfolio";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { HoldingsResponse, InvestmentTransactionsPage } from "@fin/shared";
+import { holdingTotals, type HoldingsResponse, type InvestmentTransactionsPage } from "@fin/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import { ListInvestmentTransactionsQuery } from "./dto/list-investment-transactions.query";
 import { toHoldingDto, toInvestmentTransactionDto } from "./investment.dto";
@@ -60,42 +60,8 @@ export class InvestmentsService {
       orderBy: { institutionValue: { sort: "desc", nulls: "last" } },
     });
 
-    let value = new Prisma.Decimal(0);
-    let costBasis = new Prisma.Decimal(0);
-    let gainLoss = new Prisma.Decimal(0);
-    let unknownBasis = 0,
-      excluded = 0;
-    for (const h of rows) {
-      if (
-        h.currency !== "USD" ||
-        h.institutionValue === null ||
-        h.institutionValue.lt(0) ||
-        h.quantity === null ||
-        h.quantity.lt(0)
-      ) {
-        excluded++;
-        continue;
-      }
-      value = value.plus(h.institutionValue);
-      if (h.costBasis == null) {
-        unknownBasis++;
-        continue;
-      }
-      costBasis = costBasis.plus(h.costBasis);
-      gainLoss = gainLoss.plus(h.institutionValue.minus(h.costBasis));
-    }
-
-    return {
-      holdings: rows.map(toHoldingDto),
-      totals: {
-        value: value.toString(),
-        costBasis: costBasis.toString(),
-        gainLoss: gainLoss.toString(),
-        currency: "USD",
-        unknownBasis,
-        excluded,
-      },
-    };
+    const holdings = rows.map(toHoldingDto);
+    return { holdings, totals: holdingTotals(holdings) };
   }
 
   /** Filtered, paginated investment transactions for the user, newest first. */

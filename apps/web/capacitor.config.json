@@ -1,0 +1,10 @@
+{
+  "appId": "com.krishkothari.fin",
+  "appName": "Fin",
+  "webDir": "dist-ios",
+  "loggingBehavior": "debug",
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile"
+  }
+}

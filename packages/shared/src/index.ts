@@ -416,27 +416,8 @@ export interface ManualAssetsResponse {
 // ---- budgets (monthly spend limit per Plaid PFC category) --------------
 
 /** Plaid's fixed personal_finance_category primary values. */
-export const PLAID_PRIMARY_CATEGORIES = [
-  "INCOME",
-  "TRANSFER_IN",
-  "TRANSFER_OUT",
-  "CREDIT_CARD_PAYMENT",
-  "LOAN_PAYMENTS",
-  "BANK_FEES",
-  "ENTERTAINMENT",
-  "FOOD_AND_DRINK",
-  "GENERAL_MERCHANDISE",
-  "HOME_IMPROVEMENT",
-  "MEDICAL",
-  "PERSONAL_CARE",
-  "GENERAL_SERVICES",
-  "GOVERNMENT_AND_NON_PROFIT",
-  "TRANSPORTATION",
-  "TRAVEL",
-  "RENT_AND_UTILITIES",
-  "OTHER",
-] as const;
-export type PlaidPrimaryCategory = (typeof PLAID_PRIMARY_CATEGORIES)[number];
+import type { PlaidPrimaryCategory } from "./plaid-categories";
+export { PLAID_PRIMARY_CATEGORIES, type PlaidPrimaryCategory } from "./plaid-categories";
 
 /** One category's budget vs. actual spend for the requested month. */
 export interface BudgetDto {
@@ -1121,3 +1102,8 @@ export interface PricePreview {
   }>;
   change: string;
 }
+
+export { ImportValidationError, importIdentity, isoDate, parseImportRows, type ParsedRow } from "./statement-import";
+export { statementFingerprint } from "./statement-fingerprint";
+export { holdingTotals } from "./holding-totals";
+export { budgetProgress } from "./budget-progress";

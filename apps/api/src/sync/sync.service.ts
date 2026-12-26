@@ -18,7 +18,7 @@ export interface SyncResult {
   pages: number;
   pending?: boolean;
 }
-function plaidCode(error: unknown) {
+export function plaidCode(error: unknown) {
   return (error as { response?: { data?: { error_code?: string } } })?.response?.data?.error_code;
 }
 
@@ -43,7 +43,7 @@ export class SyncService {
     private readonly crypto: CryptoService,
   ) {}
 
-  private async pages(token: string, start: string | null, pin?: PinnedAccount, check?: () => void) {
+  async readPages(token: string, start: string | null, pin?: PinnedAccount, check?: () => void) {
     const accountId = pin?.plaidAccountId;
     for (let attempt = 1; ; attempt++) {
       const pages: TransactionsSyncResponse[] = [];
@@ -93,7 +93,7 @@ export class SyncService {
   /** Replay the available log per account without moving its live cursor. */
   async readTrialHistory(token: string, pin: PinnedAccount, check: () => void) {
     if (!this.plaid.trial || investmentLink(pinnedKind([pin]))) throw Error("Invalid bank selection.");
-    const pages = await this.pages(token, null, pin, check);
+    const pages = await this.readPages(token, null, pin, check);
     if (pages.at(-1)?.transactions_update_status !== "HISTORICAL_UPDATE_COMPLETE") return;
     const rows = new Map<string, Transaction>();
     for (const page of pages) {
@@ -141,7 +141,7 @@ export class SyncService {
       // returns unexpected data or a later write fails.
       for (const pin of streams) {
         const start = cursors && pin ? cursors[pin.id] : item.transactionsCursor;
-        const pages = await this.pages(token, start, pin, assertActive);
+        const pages = await this.readPages(token, start, pin, assertActive);
         result.pages += pages.length;
         const last = pages[pages.length - 1];
         const status = last.transactions_update_status;
