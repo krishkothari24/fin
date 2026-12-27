@@ -1,6 +1,8 @@
-import {TabHeading} from "@/ios/tab-heading";
-import {AccountSummary, ConnectBankRow, SyncTime} from "@/ios/account-summary";
-import {DeviceContext} from "@/ios/context";
+import { TabHeading } from "@/ios/tab-heading";
+import { AccountSummary, ConnectBankRow } from "@/ios/account-summary";
+import { PhoneAccountGroup } from "@/ios/account-list";
+import { accountIdentity, accountLabel } from "@/lib/account-label";
+import { DeviceContext } from "@/ios/context";
 import { LastUpdated, SyncProgress } from "@/components/sync-progress";
 import { SyncAll } from "@/components/sync-all";
 import { HistoryCoveragePanel } from "@/components/history-coverage";
@@ -128,6 +130,13 @@ export function AccountsRoute() {
     accounts: (accounts ?? []).filter((a) => a.itemId === item.id),
   }));
 
+  if (phone) {
+    groups.sort((a, b) =>
+      (a.item.institutionName ?? "").localeCompare(b.item.institutionName ?? "") ||
+      a.item.id.localeCompare(b.item.id),
+    );
+  }
+
   const isLoading = itemsLoading || accountsLoading;
   const coverage = !!accounts?.length && (
     <HistoryCoveragePanel
@@ -174,7 +183,7 @@ export function AccountsRoute() {
 
       {phone && !!accounts?.length && <AccountSummary/>}
       {(device?.personal || (isLocal && session?.user.email === "Personal")) && (
-        <div className={trial ? "panel mb-4 p-4" : "mb-4 text-[13px]"}>
+        <div className={phone ? undefined : trial ? "panel mb-4 p-4" : "mb-4 text-[13px]"}>
           {phone ? <ConnectBankRow/> : trial ? (
             <div className="space-y-2.5">
               {unverified ? (
@@ -262,17 +271,42 @@ export function AccountsRoute() {
               <NetWorthWidget />
             </div>
           )}
-          <div className="grid min-w-0 gap-4 xl:col-start-1 xl:row-start-1">
+          <div className={phone ? "account-groups" : "grid min-w-0 gap-4 xl:col-start-1 xl:row-start-1"}>
             {groups.map(({ item, accounts: grpAccounts }) => {
               const isReauthing = preparingItemId === item.id || activeItemId === item.id;
               const isCollapsed = collapsedItemIds.has(item.id);
-              const groupCurrency = grpAccounts[0]?.currency ?? "USD";
-              const groupTotal = grpAccounts
-                .filter((a) => !a.isHidden)
-                .reduce(
-                  (sum, a) =>
-                    sum + (a.type === "credit" || a.type === "loan" ? -1 : 1) * Number(a.currentBalance ?? 0),
-                  0,
+              const included = grpAccounts.filter((a) => !a.isHidden);
+              const currency = included[0]?.currency;
+              const canSum =
+                currency && included.every((a) => a.currency === currency && a.currentBalance !== null);
+              const total = canSum
+                ? formatMoney(
+                    included.reduce(
+                      (sum, a) =>
+                        sum + (a.type === "credit" || a.type === "loan" ? -1 : 1) * Number(a.currentBalance),
+                      0,
+                    ),
+                    currency,
+                  )
+                : undefined;
+
+              if (phone)
+                return (
+                  <PhoneAccountGroup
+                    key={item.id}
+                    item={item}
+                    accounts={grpAccounts}
+                    collapsed={isCollapsed}
+                    onToggle={() => toggleCollapsed(item.id)}
+                    total={isCollapsed || included.length > 1 ? total : undefined}
+                    actions={{
+                      hiddenIds,
+                      rename: setRenaming,
+                      addHistory: (id) => setFile({ id, balances: false }),
+                      toggleHome: toggleDashboardHide,
+                      toggleTotals: (a) => toggleHiddenMutation.mutate({ id: a.id, isHidden: !a.isHidden }),
+                    }}
+                  />
                 );
 
               return (
@@ -293,17 +327,14 @@ export function AccountsRoute() {
                       <span className="truncate text-[14px] font-semibold text-text-primary">
                         {item.institutionName ?? "Institution"}
                       </span>
-                      {!phone && item.status !== "good" && <span className="text-xs text-alert">Needs attention</span>}
+                      {item.status !== "good" && <span className="text-xs text-alert">Needs attention</span>}
                     </button>
                     <div className="flex shrink-0 items-center gap-3.5">
-                      {grpAccounts.some((a) => !a.isHidden) &&
-                        grpAccounts.every(
-                          (a) => a.isHidden || (a.currency === groupCurrency && a.currentBalance !== null),
-                        ) && (
-                          <span className="tabular-nums text-[13px] font-semibold text-text-primary">
-                            {formatMoney(groupTotal, groupCurrency)}
-                          </span>
-                        )}
+                      {total && (
+                        <span className="tabular-nums text-[13px] font-semibold text-text-primary">
+                          {total}
+                        </span>
+                      )}
                       {canLink && item.status === "login_required" && (
                         <button
                           type="button"
@@ -317,15 +348,12 @@ export function AccountsRoute() {
                     </div>
                   </div>
 
-                  {phone && item.status !== "good" && (
-                    <Link to="/settings?tab=connected" className="text-link text-alert px-4">Check connection →</Link>
-                  )}
-                  <SyncProgress item={item} offline={!phone && !canLink} />
+                  <SyncProgress item={item} offline={!canLink} />
                   {item.source === "plaid" && (item.accounts > 0 || (trial && canLink)) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle px-5 py-3">
                       {item.accounts > 0 && (
                         <div className="text-xs text-text-muted">
-                          {phone ? <SyncTime value={item.lastSyncedAt} /> : <LastUpdated value={item.lastSyncedAt} />}
+                          <LastUpdated value={item.lastSyncedAt} />
                         </div>
                       )}
                       {trial && canLink && (
@@ -341,6 +369,7 @@ export function AccountsRoute() {
                         <p className="px-5 py-4 text-[12.5px] text-text-faint">No accounts synced yet.</p>
                       ) : (
                         grpAccounts.map((acc) => {
+                          const identity = accountIdentity(acc.name, acc.mask);
                           const dashHidden = hiddenIds.has(acc.id);
                           const managed = managedId === acc.id;
                           const manageId = "manage-account-" + acc.id;
@@ -357,9 +386,9 @@ export function AccountsRoute() {
                                 >
                                   <AccountIcon account={acc} />
                                   <span className="min-w-0">
-                                    <span className="block truncate font-medium">{acc.name}</span>
-                                    {acc.mask && (
-                                      <span className="block text-xs text-text-secondary">•• {acc.mask}</span>
+                                    <span className="block truncate font-medium">{identity.name}</span>
+                                    {identity.mask && (
+                                      <span className="block text-xs text-text-secondary">•• {identity.mask}</span>
                                     )}
                                     {acc.isHidden && (
                                       <span className="text-xs text-alert">Excluded from totals</span>
@@ -387,7 +416,7 @@ export function AccountsRoute() {
                                   <Ellipsis size={18} />
                                 </button>
                               </div>
-                              {(trial || (phone && managed)) &&
+                              {trial &&
                                 acc.source === "plaid" &&
                                 acc.currency === "USD" &&
                                 ["credit", "depository", "investment"].includes(acc.type) && (
@@ -429,7 +458,7 @@ export function AccountsRoute() {
                                     onClick={() =>
                                       void localLink.manageAccounts(item.id, {
                                         id: acc.id,
-                                        label: acc.name + (acc.mask ? " · ••" + acc.mask : ""),
+                                        label: accountLabel(acc.name, acc.mask),
                                       })
                                     }
                                   >
@@ -442,7 +471,7 @@ export function AccountsRoute() {
                                   onClick={() => toggleDashboardHide(acc.id)}
                                   className="btn !py-1.5"
                                 >
-                                  {phone ? (dashHidden ? "Show on Home" : "Hide on Home") : dashHidden ? "Show on dashboard" : "Hide on dashboard"}
+                                  {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
                                 </button>
                                 <div className="flex items-center gap-2 text-text-muted">
                                   <span>Exclude from totals</span>
@@ -485,7 +514,7 @@ export function AccountsRoute() {
         <Modal
           open
           title="Add account history"
-          description={[history.institutionName, history.name, history.mask && "••" + history.mask]
+          description={[history.institutionName, accountLabel(history.name, history.mask)]
             .filter(Boolean)
             .join(" · ")}
           onOpenChange={(open) => !open && setFile(undefined)}

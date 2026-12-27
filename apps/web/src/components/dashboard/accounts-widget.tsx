@@ -1,6 +1,7 @@
 import { Link } from "react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { AccountIcon } from "@/components/account-icon";
+import { PhoneAccountLink } from "@/ios/account-list";
 import { useAccounts, useDashboardConfig } from "@/lib/queries";
 import { formatMoney } from "@/lib/format";
 
@@ -8,6 +9,30 @@ export function AccountsWidget() {
   const { data } = useAccounts();
   const { data: config } = useDashboardConfig();
   const rows = (data ?? []).filter((a) => !config?.hiddenAccountIds.includes(a.id) && !a.isHidden);
+  if (import.meta.env.MODE === "ios") {
+    return (
+      <section className="panel home-accounts">
+        <h2>
+          <Link to="/accounts">
+            Accounts <ChevronRight size={17} aria-hidden />
+          </Link>
+        </h2>
+        {rows.slice(0, 6).map((a) => (
+          <PhoneAccountLink key={a.id} account={a} />
+        ))}
+        {!rows.length && (
+          <Link className="text-link" to="/import">
+            Add an account
+          </Link>
+        )}
+        {rows.length > 6 && (
+          <Link className="text-link" to="/accounts">
+            All {rows.length} accounts
+          </Link>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="panel h-full p-5">
       <div className="panel-title">

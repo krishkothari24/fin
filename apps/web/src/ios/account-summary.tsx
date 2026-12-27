@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { DeviceContext } from "./context";
-import { ChevronRight, Landmark, RefreshCw } from "lucide-react";
+import { ChevronRight, CircleAlert, Landmark, RefreshCw } from "lucide-react";
 import { Link } from "react-router";
 import { money } from "@/lib/format";
 import { useNetWorth } from "@/lib/queries";
@@ -30,54 +30,37 @@ export function ConnectBankRow() {
   const { bank } = useContext(DeviceContext)!;
   const { account, busy, outcomes, error, needsRestore } = bank;
   const linked = account?.connections.some((c) => !("removing" in c && c.removing));
-  const issue = outcomes?.find((o) => o.state !== "ready");
-  const status = busy
-    ? "Refreshing…"
-    : needsRestore
-      ? "Restore to sync"
-      : error || issue?.state === "error"
-        ? "Sync failed · Saved balances"
-        : issue?.state === "reconnect"
-          ? "Check bank access"
-          : issue
-            ? "History loading"
-            : outcomes?.length && linked
-              ? "Up to date"
-              : "Bank connections";
+  const failed = !!error || outcomes?.some((o) => o.state === "error");
+  const issue = needsRestore
+    ? "Restore to sync"
+    : failed
+      ? "Using saved balances"
+      : outcomes?.some((o) => o.state === "reconnect")
+        ? "Check bank access"
+        : outcomes?.some((o) => o.state !== "ready")
+          ? "History loading"
+          : null;
+  const Icon = issue && !busy ? CircleAlert : Landmark;
   return (
     <div className="phone-bank-row">
       <Link
         to={needsRestore ? "/settings?tab=restore&action=open" : "/settings?tab=connected"}
         className="phone-sync-link"
-        aria-label={needsRestore ? "Restore a backup" : "Bank sync and connections"}
+        aria-label={
+          needsRestore ? "Restore a backup" : issue && !busy ? undefined : "Bank sync and connections"
+        }
+        data-warning={!!issue && !busy}
       >
-        <Landmark size={19} aria-hidden />
-        <span role="status" className={!busy && (error || issue || needsRestore) ? "text-alert" : undefined}>
-          {status}
-        </span>
-        <ChevronRight size={17} aria-hidden />
+        <Icon size={18} aria-hidden />
+        <span role="status">{(!busy && issue) || "Bank connections"}</span>
+        <ChevronRight size={16} aria-hidden />
       </Link>
       {!needsRestore && (linked || !account) && (
         <button type="button" className="refresh-bank" disabled={busy} onClick={() => void bank.sync()}>
-          <RefreshCw size={17} className={busy ? "fin-spin" : undefined} aria-hidden />
-          {error || issue?.state === "error" ? "Retry" : "Refresh"}
+          <RefreshCw size={16} className={busy ? "fin-spin" : undefined} aria-hidden />
+          {busy ? "Refreshing…" : failed ? "Retry" : "Refresh"}
         </button>
       )}
     </div>
-  );
-}
-
-export function SyncTime({ value }: { value: string | null }) {
-  if (!value || !Number.isFinite(Date.parse(value))) return <span>Awaiting first sync</span>;
-  const date = new Date(value);
-
-  return (
-    <time dateTime={value} title={date.toLocaleString()}>
-      Synced{" "}
-      {date.toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })}
-    </time>
   );
 }

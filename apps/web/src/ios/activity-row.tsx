@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -127,10 +128,7 @@ function Editor({
             <div className="edit-summary">
               <strong>{tx.name}</strong>
               <b className={Number(tx.amount) < 0 ? "text-success" : undefined}>{amount}</b>
-              <span>
-                {account?.name}
-                {account?.mask ? " •• " + account.mask : ""}
-              </span>
+              {account && <span>{accountLabel(account.name, account.mask)}</span>}
               <span>
                 {tx.pending && <strong className="text-alert">Pending · </strong>}
                 {formatDate(tx.date)}

@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { chartRanges } from "@/ios/chart-ranges";
 import { IPhonePairing } from "@/components/iphone-pairing";
@@ -350,7 +351,7 @@ function ConnectedAccountsTab() {
       {items.map((item) => {
         const names = accounts
           .filter((a) => a.itemId === item.id)
-          .map((a) => a.name + (a.mask ? " ••" + a.mask : ""))
+          .map((a) => accountLabel(a.name, a.mask))
           .join(", ");
         const connected = item.source === "plaid";
         const action = connected ? "Disconnect" : "Remove";

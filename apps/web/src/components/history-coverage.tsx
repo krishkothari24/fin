@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { formatDate, formatMoney, monthName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TransferReviewButton } from "./transactions/transfer-review";
 
+const phone = import.meta.env.MODE === "ios";
 type OpenFile = (account: string, balances: boolean) => void;
 const dateRange = (r: HistoryRange) => formatDate(r.start) + " – " + formatDate(r.end);
 const days = (r: HistoryRange) => (Date.parse(r.end) - Date.parse(r.start)) / 86_400_000;
@@ -219,34 +221,62 @@ export function HistoryCoveragePanel({
                 const month = report.months[activeIndex];
                 if (!account || !month) return null;
                 const expanded = selected === account.id;
+                const label = accountLabel(account.name, account.mask);
                 return (
                   <li key={account.id} className="border-b py-3 last:border-0">
                     <div className={columns}>
                       <button
                         type="button"
-                        className="flex min-w-0 items-start gap-2 self-start text-left hover:text-accent"
-                        aria-expanded={expanded}
-                        aria-label={
-                          "Check history for " +
-                          account.name +
-                          (account.mask ? " ending in " + account.mask : "")
+                        className={
+                          phone
+                            ? "history-account"
+                            : "flex min-w-0 items-start gap-2 self-start text-left hover:text-accent"
                         }
+                        aria-expanded={expanded}
+                        aria-label={phone ? undefined : "Check history for " + label}
                         onClick={() => setSelected(expanded ? undefined : account.id)}
                       >
                         <span className="min-w-0">
-                          <span className="block truncate font-medium">
-                            {account.name}
-                            {account.mask && " · ••" + account.mask}
+                          <span className="block font-medium">
+                            {phone && <span className="sr-only">Check history for </span>}
+                            {label}
                           </span>
-                          <span className="muted block truncate">
-                            {account.institutionName}
+                          <span className="muted block">
+                            {phone && !expanded
+                              ? month.posted +
+                                " posted" +
+                                (month.pending ? " · " + month.pending + " pending" : "")
+                              : account.institutionName}
                             {account.isHidden && " · Excluded from totals"}
+                            {phone && !expanded && month.statementDays > 0 && (
+                              <span
+                                className={
+                                  month.statementDays === days(month) + 1 ? "text-success" : "text-alert"
+                                }
+                              >
+                                {month.statementDays === days(month) + 1
+                                  ? " · Verified"
+                                  : " · Partly verified"}
+                              </span>
+                            )}
                           </span>
                         </span>
+                        {phone && !expanded && (
+                          <strong>
+                            {month.balance
+                              ? formatMoney(month.balance.value, account.currency)
+                              : "No balance"}
+                            {month.balance?.carriedForward && <small>Carried forward</small>}
+                          </strong>
+                        )}
                         <ChevronDown size={15} className={cn("mt-0.5 shrink-0", expanded && "rotate-180")} />
                       </button>
-                      <MonthBalance account={account} month={month} />
-                      <MonthActivity account={account} month={month} />
+                      {(!phone || expanded) && (
+                        <>
+                          <MonthBalance account={account} month={month} />
+                          <MonthActivity account={account} month={month} />
+                        </>
+                      )}
                     </div>
                     {expanded && (
                       <div className="mt-3">

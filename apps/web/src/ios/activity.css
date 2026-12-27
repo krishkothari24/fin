@@ -65,9 +65,16 @@
   height: 100%;
 }
 .activity-quick label span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.activity-quick label b {
+  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding-left: 6px;
+  font-size: 0.78rem;
+  font-weight: 620;
 }
 .activity-quick > [data-applied="true"],
 .activity-quick > button[aria-pressed="true"],

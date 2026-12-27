@@ -7,6 +7,20 @@ import {join,resolve,extname} from "node:path";
 import {test} from "node:test";
 import {chromium} from "@playwright/test";
 import {encryptCopy,decryptCopy} from "../apps/web/src/lib/phone-backup.ts";
+import { accountIdentity, accountLabel } from "../apps/web/src/lib/account-label.ts";
+
+test("iPhone account names only fold a matching bank suffix", () => {
+  for (const suffix of ["", " ...0421", "…0421", " •• 0421", " (0421)", " (••0421)", " xxxx0421", " ending in 0421", " 0421"]) {
+    const name = "Garden Checking" + suffix;
+    assert.deepEqual(accountIdentity(name, "0421"), { name: "Garden Checking", mask: "0421" });
+    assert.equal(accountLabel(name, "0421"), "Garden Checking ••0421");
+  }
+  assert.equal(accountLabel("401(k) ...3245", null), "401(k) ...3245");
+  assert.equal(accountLabel("Rewards …1001", "0421"), "Rewards …1001 ••0421");
+  assert.equal(accountLabel("College 529", "0529"), "College 529 ••0529");
+  assert.equal(accountLabel("Reserve 10421", "0421"), "Reserve 10421 ••0421");
+  assert.equal(accountLabel("0421", "0421"), "0421");
+});
 
 const root=resolve("apps/web/dist-ios");
 const engine=readdirSync(join(root,"assets")).find(name=>/^engine-.*\.js$/.test(name));
@@ -299,6 +313,38 @@ test("sample workspace navigation fits a small phone, dark portrait and landscap
       await page.close();
     }
     t.diagnostic(pages.length*3+" mobile route and viewport combinations");
+  });
+});
+
+test("Pro Max account labels, menus and history stay readable", async t => {
+  await browserTest(t, async open => {
+    const page = await open(440);
+    const by = (role, name) => page.getByRole(role, { name, exact: true });
+    await page.addStyleTag({ content: "html{font-size:21px!important}" });
+    await by("button", "Explore sample data").click();
+    await by("navigation", "Quick navigation").getByRole("link", { name: "Accounts" }).click();
+    const single = page.locator(".account-group").filter({ hasText: "American Express" });
+    const header = single.getByRole("button", { name: /American Express/ });
+    await header.waitFor();
+    assert.equal(await single.getByText(/1,246.97/).count(), 1);
+    await header.click();
+    assert.equal(await single.getByText(/1,246.97/).count(), 1);
+    await page.getByRole("button", { name: /^Manage Everyday checking/ }).click();
+    await by("button", "Rename").click();
+    const rename = by("dialog", "Rename account");
+    await rename.getByRole("textbox").fill("Garden Checking ...6281");
+    await rename.getByRole("button", { name: "Save" }).click();
+    const row = page.getByRole("link", { name: /Garden Checking ending in 6281/ });
+    await row.waitFor();
+    assert.equal(await row.locator(".account-tile").innerText(), "6281");
+    assert.equal(await row.locator(".account-name").evaluate(e => e.firstChild.textContent), "Garden Checking");
+    await by("button", "Check history").click();
+    const history = page.getByRole("button", { name: /Check history for Garden Checking/ });
+    await history.waitFor();
+    await history.evaluate(el => el.scrollIntoView({ block: "start" }));
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    assert.equal(await page.locator("main").evaluate(el => el.scrollWidth - el.clientWidth), 0);
+    await page.close();
   });
 });
 

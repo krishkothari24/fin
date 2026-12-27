@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -118,9 +119,7 @@ export function CashForecastRoute() {
             >
               {checking.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {[account.name, account.mask && "••" + account.mask]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {accountLabel(account.name, account.mask)}
                 </option>
               ))}
             </select>

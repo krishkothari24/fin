@@ -48,9 +48,6 @@
 .fin-widget .panel-title {
   margin-bottom: 2px;
 }
-.fin-widget[data-widget="accounts"] .panel .group {
-  min-height: 54px;
-}
 .recent-activity h2 {
   margin-bottom: 2px;
 }
@@ -105,21 +102,16 @@
 .fin-widget[data-widget="manual_assets"] .panel {
   padding-top: 18px;
 }
-.fin-widget[data-widget="accounts"] .panel .group .truncate {
-  font-size: 0.925rem;
-}
-.fin-widget[data-widget="accounts"] .panel .group > span:last-child {
-  font-size: 0.95rem;
-  font-weight: 600;
-}
 .home-tools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 8px;
 }
 .home-tools a {
   display: flex;
+  flex: 1 1 8.5rem;
+  justify-content: center;
   align-items: center;
   gap: 9px;
   min-height: 52px;

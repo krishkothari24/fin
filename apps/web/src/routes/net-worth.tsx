@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router";
 import { FileUp } from "lucide-react";
@@ -25,7 +26,7 @@ export function NetWorthRoute() {
   const excluded = visible.length - tracked.length + other.filter((m) => m.currency !== "USD").length;
   const rows = [
     ...tracked.map((a) => ({
-      name: a.name,
+      name: accountLabel(a.name, a.mask),
       balance: Number(a.currentBalance),
       subtitle: a.institutionName,
       href: import.meta.env.MODE === "ios"

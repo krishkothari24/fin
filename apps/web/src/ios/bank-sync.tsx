@@ -1,36 +1,99 @@
+import { SyncProgress } from "@/components/sync-progress";
+import { useItems } from "@/lib/queries";
 import type { BankSyncOutcome } from "./ledger";
 import type { useBankSync } from "./use-bank-sync";
 
 const outcomeText: Record<BankSyncOutcome["state"], string> = {
   ready: "Up to date",
-  history: "More activity is loading. Sync again shortly.",
-  preparing: "Plaid is preparing activity. Sync again shortly.",
+  history: "More activity is loading. Refresh again shortly.",
+  preparing: "Plaid is preparing activity. Refresh again shortly.",
   reconnect: "Disconnect this test bank and link it again.",
-  error: "Sync failed. Try again.",
+  error: "Couldn’t refresh. Try again.",
 };
 
+function LastSaved({ value }: { value: string | null }) {
+  if (!value || !Number.isFinite(Date.parse(value))) return <span>Waiting for first update</span>;
+  const date = new Date(value);
+  return (
+    <time dateTime={value} title={date.toLocaleString()}>
+      {date.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })}
+    </time>
+  );
+}
+
 export function BankSyncPanel({ bank }: { bank: ReturnType<typeof useBankSync> }) {
+  const { data } = useItems();
+  const banks = data
+    ?.filter((b) => b.source === "plaid" && b.accounts && bank.isLinked(b.institutionName))
+    .sort(
+      (a, b) => (a.institutionName ?? "").localeCompare(b.institutionName ?? "") || a.id.localeCompare(b.id),
+    );
+  const firstUpdate = banks?.[0]?.lastSyncedAt;
+  const savedTogether =
+    firstUpdate &&
+    banks?.every(
+      (b) =>
+        b.lastSyncedAt &&
+        Math.floor(Date.parse(b.lastSyncedAt) / 60000) === Math.floor(Date.parse(firstUpdate) / 60000),
+    );
+  const issues = bank.outcomes?.filter((result) => result.state !== "ready");
+  const ready =
+    !bank.error &&
+    !!bank.outcomes?.length &&
+    !issues?.length &&
+    !!banks?.length &&
+    banks.every((b) => b.status === "good" && b.progress.every((p) => p.state === "current"));
   return (
     <>
-      {bank.busy && <p role="status">Syncing your accounts…</p>}
+      {bank.busy ? (
+        <p role="status">{bank.account?.realm === "sandbox" ? "Checking Plaid Sandbox…" : "Refreshing…"}</p>
+      ) : ready && bank.account?.realm === "sandbox" ? (
+        <p role="status">{outcomeText.ready}</p>
+      ) : null}
       {bank.error && (
         <p role="alert" className="text-danger">
           {bank.error}
         </p>
       )}
-      {!!bank.outcomes?.length && (
-        <ul aria-label="Account sync status">
-          {bank.outcomes.map((result, i) => (
-            <li key={i} className="flex flex-wrap justify-between gap-2">
-              <span>{result.name}</span>
-              <span>
-                {result.state === "reconnect" && bank.account?.realm === "production"
-                  ? "Bank authorization needs attention. Keep this connection."
-                  : outcomeText[result.state]}
-              </span>
+      {!!issues?.length && (
+        <ul className="bank-issues" aria-label="Updates needing attention">
+          {issues.map(({ name, state }, i) => (
+            <li key={i}>
+              <b>{name}</b>
+              {state === "reconnect" && bank.account?.realm === "production"
+                ? "Bank authorization needs attention. Keep this connection."
+                : outcomeText[state]}
             </li>
           ))}
         </ul>
+      )}
+      {!!banks?.length && (
+        <section className="bank-updates">
+          <h3>Last saved on this iPhone</h3>
+          {savedTogether && <LastSaved value={firstUpdate} />}
+          <ul>
+            {banks.map((item) => (
+              <li key={item.id}>
+                <span>{item.institutionName ?? "Linked account"}</span>
+                {savedTogether ? (
+                  <span>
+                    {item.accounts} {item.accounts === 1 ? "account" : "accounts"}
+                  </span>
+                ) : (
+                  <LastSaved value={item.lastSyncedAt} />
+                )}
+                {item.status !== "good" ? (
+                  <span className="text-alert">Check bank access</span>
+                ) : (
+                  <SyncProgress item={item} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {(!bank.account ||
         bank.account.realm === "production" ||

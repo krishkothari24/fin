@@ -12,7 +12,6 @@ import {
   FolderLock,
   HousePlus,
   Plus,
-  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import type { WidgetId } from "@fin/shared";
@@ -178,10 +177,11 @@ export default function PhoneHome() {
       (w) => w.enabled && (!assetsOnly || ["manual_assets", "net_worth", "goals", "budgets"].includes(w.id)),
     )
     .sort((a, b) => a.order - b.order);
+  const showReport = !visible.some((w) => w.id === "cash_flow") && !assetsOnly;
   return (
     <div className="fin-home">
       <h1 className="sr-only">Overview</h1>
-      {!visible.some((w) => w.id === "cash_flow") && !assetsOnly && (
+      {showReport && (
         <div className="panel home-month">
           <Link to={"/report?month=" + month} className="text-link">
             Monthly report
@@ -211,20 +211,18 @@ export default function PhoneHome() {
           <Sparkles />
           Ask Fin
         </Link>
-        <Link to={"/report?month=" + month}>
-          <FileText />
-          Monthly report
-        </Link>
-        {personal && (
+        {!showReport && (
+          <Link to={"/report?month=" + month}>
+            <FileText />
+            Monthly report
+          </Link>
+        )}
+        {personal && !assetsOnly && (
           <Link to="/import">
             <Plus />
             Add data
           </Link>
         )}
-        <Link to="/settings?tab=dashboard">
-          <SlidersHorizontal />
-          Customize home
-        </Link>
       </div>
       {month === currentMonth() && !assetsOnly && <AdvisorReviewStrip />}
     </div>

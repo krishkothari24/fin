@@ -3,7 +3,8 @@ import { useScenario } from "@/hooks/use-scenario";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, FileUp, Sparkles, Plus, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, ChevronDown, FileUp, Sparkles, Plus, X } from "lucide-react";
+import { accountLabel } from "@/lib/account-label";
 import type { PortfolioReview } from "@fin/shared";
 import { useAccounts, useHoldings, useInvestmentTransactions, usePortfolio } from "@/lib/queries";
 import { currentDay, formatDate, formatMoney, money } from "@/lib/format";
@@ -15,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { FormField } from "@/components/ui/form-field";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
 
+const phone = import.meta.env.MODE === "ios";
 const tabs = [
   ["holdings", "Holdings"],
   ["returns", "Returns"],
@@ -35,6 +37,7 @@ function stale(day: string | null) {
 }
 function Summary({ review: r }: { review: PortfolioReview }) {
   const { data } = useHoldings();
+  const { data: accounts } = useAccounts();
   const byType = r.types;
   const stops: string[] = [];
   let angle = 0;
@@ -44,7 +47,7 @@ function Summary({ review: r }: { review: PortfolioReview }) {
   }
   const gradient = stops.join(",");
   return (
-    <div className="mb-5 grid gap-4 xl:grid-cols-[1fr_1.25fr]">
+    <div className="portfolio-summary mb-5 grid gap-4 xl:grid-cols-[1fr_1.25fr]">
       <section className="panel p-5">
         <div className="text-text-secondary">Portfolio value</div>
         <div className="mt-1 text-3xl font-semibold tracking-tight">{money(r.total)}</div>
@@ -69,7 +72,7 @@ function Summary({ review: r }: { review: PortfolioReview }) {
           </p>
         )}
       </section>
-      <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
+      <section className="asset-mix panel flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="flex min-w-[150px] flex-1 items-center gap-5">
           <div
             className="grid size-[122px] shrink-0 place-items-center rounded-full"
@@ -96,7 +99,9 @@ function Summary({ review: r }: { review: PortfolioReview }) {
         <div className="min-w-[160px] flex-1 space-y-3 sm:border-l sm:pl-4">
           {r.accounts.map((a) => (
             <div key={a.id}>
-              <p className="muted">{a.name}</p>
+              <p className="muted">
+                {accountLabel(a.name, accounts?.find((entry) => entry.id === a.id)?.mask)}
+              </p>
               <span className="font-medium">{money(a.value)}</span>
               {a.balance !== null && Math.abs(+a.balance - +a.value) > 0.01 && (
                 <p className="text-xs text-alert">
@@ -122,11 +127,118 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
       (!account || account === h.accountId) &&
       [h.security.tickerSymbol, h.security.name].join(" ").toLowerCase().includes(search.toLowerCase()),
   );
+  const masks = new Map(accounts.data?.map((a) => [a.id, a.mask]));
+  const positions = rows.map((h) => {
+    const a = r.accounts.find((a) => a.id === h.accountId);
+    const fmt = (v: string | null) => (v === null ? "—" : formatMoney(v, h.currency));
+    const taxLots = !!h.taxLots?.length && (
+      <details className="mt-1 max-w-52 whitespace-normal">
+        <summary className="cursor-pointer py-2 text-accent">
+          {h.taxLots.length} tax {h.taxLots.length === 1 ? "lot" : "lots"}
+        </summary>
+        {h.taxLots.map((lot, index) => (
+          <div key={index} className="border-t py-2 text-xs">
+            <p>
+              {lot.acquired ? formatDate(lot.acquired) : "Date unknown"}
+              {lot.short ? " · Short position" : ""}
+            </p>
+            <p>
+              {lot.quantity ?? "—"} units · Basis {fmt(lot.basis)}
+            </p>
+            <p>Value {fmt(lot.value)}</p>
+          </div>
+        ))}
+      </details>
+    );
+    const weight =
+      +r.total > 0 &&
+      h.quantity !== null &&
+      +h.quantity >= 0 &&
+      h.value !== null &&
+      +h.value >= 0 &&
+      h.currency === "USD"
+        ? ((+h.value / +r.total) * 100).toFixed(1) + "%"
+        : "—";
+    if (phone) {
+      const symbol = h.security.tickerSymbol;
+      const name = h.security.name;
+      return (
+        <details className="holding" key={h.id}>
+          <summary>
+            <span>
+              <strong>{symbol || name || "Unnamed holding"}</strong>
+              {!account && a && <small>{accountLabel(a.name, masks.get(a.id))}</small>}
+            </span>
+            <span>
+              <strong>{fmt(h.value)}</strong>
+              {h.gainLoss !== null && (
+                <small className={tone(h.gainLoss)}>
+                  <span className="sr-only">Gain or loss </span>
+                  {+h.gainLoss > 0 && "+"}
+                  {fmt(h.gainLoss)}
+                </small>
+              )}
+            </span>
+            <ChevronDown aria-hidden size={17} />
+          </summary>
+          {name && symbol && name !== symbol && <p>{name}</p>}
+          <dl>
+            <div>
+              <dt>Units</dt>
+              <dd>{h.quantity ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Price</dt>
+              <dd>{fmt(h.institutionPrice)}</dd>
+            </div>
+            <div>
+              <dt>Cost basis</dt>
+              <dd>{fmt(h.costBasis)}</dd>
+            </div>
+            <div>
+              <dt>Portfolio weight</dt>
+              <dd>{weight}</dd>
+            </div>
+          </dl>
+          <p className={stale(h.priceDate) ? "text-alert" : undefined}>
+            {h.priceDate ? "Price as of " + formatDate(h.priceDate) : "Price date unknown"}
+          </p>
+          {taxLots}
+        </details>
+      );
+    }
+    return (
+      <tr key={h.id}>
+        <td>
+          <div className="font-semibold">{h.security.tickerSymbol ?? "—"}</div>
+          <div className="muted max-w-[190px] truncate" title={h.security.name ?? ""}>
+            {h.security.name}
+          </div>
+          {taxLots}
+        </td>
+        <td title={a?.institution ?? undefined}>{a?.name}</td>
+        <td>{h.quantity ?? "—"}</td>
+        <td title={h.priceDate ? "Price on " + formatDate(h.priceDate) : undefined}>
+          {fmt(h.institutionPrice)}
+          {stale(h.priceDate) && (
+            <div className="text-xs text-alert">
+              {h.priceDate ? "As of " + formatDate(h.priceDate) : "Date unknown"}
+            </div>
+          )}
+        </td>
+        <td>{fmt(h.value)}</td>
+        <td>{fmt(h.costBasis)}</td>
+        <td className={tone(h.gainLoss ?? "0")}>{fmt(h.gainLoss)}</td>
+        <td>{weight}</td>
+      </tr>
+    );
+  });
   return (
-    <section className="panel">
+    <section className="holdings panel">
       <div className="row flex-wrap p-5">
         <input
           className="input"
+          aria-label="Search holdings"
           placeholder="Search holdings"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -140,7 +252,9 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
           <option value="">All accounts</option>
           {r.accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.institution} · {a.name}
+              {phone
+                ? accountLabel(a.name, masks.get(a.id)) + (a.institution ? " · " + a.institution : "")
+                : a.institution + " · " + a.name}
             </option>
           ))}
         </select>
@@ -151,72 +265,24 @@ function Holdings({ review: r }: { review: PortfolioReview }) {
           Edit holdings and prices →
         </Link>
       )}
-      <div className="overflow-auto">
-        <table className="fin-table">
-          <thead>
-            <tr>
-              {["Security", "Account", "Units", "Price", "Value", "Cost basis", "Gain/loss", "Weight"].map(
-                (t) => (
-                  <th key={t}>{t}</th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((h) => {
-              const a = r.accounts.find((a) => a.id === h.accountId);
-              const fmt = (v: string | null) => (v === null ? "—" : formatMoney(v, h.currency));
-              return (
-                <tr key={h.id}>
-                  <td>
-                    <div className="font-semibold">{h.security.tickerSymbol ?? "—"}</div>
-                    <div className="muted max-w-[190px] truncate" title={h.security.name ?? ""}>
-                      {h.security.name}
-                    </div>
-                    {!!h.taxLots?.length && (
-                      <details className="mt-1 max-w-52 whitespace-normal">
-                        <summary className="cursor-pointer py-2 text-accent">
-                          {h.taxLots.length} tax {h.taxLots.length === 1 ? "lot" : "lots"}
-                        </summary>
-                        {h.taxLots.map((lot, index) => (
-                          <div key={index} className="border-t py-2 text-xs">
-                            <p>{lot.acquired ? formatDate(lot.acquired) : "Date unknown"}{lot.short ? " · Short position" : ""}</p>
-                            <p>{lot.quantity ?? "—"} units · Basis {fmt(lot.basis)}</p>
-                            <p>Value {fmt(lot.value)}</p>
-                          </div>
-                        ))}
-                      </details>
-                    )}
-                  </td>
-                  <td title={a?.institution ?? undefined}>{a?.name}</td>
-                  <td>{h.quantity ?? "—"}</td>
-                  <td title={h.priceDate ? "Price on " + formatDate(h.priceDate) : undefined}>
-                    {fmt(h.institutionPrice)}
-                    {stale(h.priceDate) && (
-                      <div className="text-xs text-alert">
-                        {h.priceDate ? "As of " + formatDate(h.priceDate) : "Date unknown"}
-                      </div>
-                    )}
-                  </td>
-                  <td>{fmt(h.value)}</td>
-                  <td>{fmt(h.costBasis)}</td>
-                  <td className={tone(h.gainLoss ?? "0")}>{fmt(h.gainLoss)}</td>
-                  <td>
-                    {+r.total > 0 &&
-                    h.quantity !== null &&
-                    +h.quantity >= 0 &&
-                    h.value !== null &&
-                    +h.value >= 0 &&
-                    h.currency === "USD"
-                      ? ((+h.value / +r.total) * 100).toFixed(1) + "%"
-                      : "—"}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {phone ? (
+        positions
+      ) : (
+        <div className="overflow-auto">
+          <table className="fin-table">
+            <thead>
+              <tr>
+                {["Security", "Account", "Units", "Price", "Value", "Cost basis", "Gain/loss", "Weight"].map(
+                  (t) => (
+                    <th key={t}>{t}</th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>{positions}</tbody>
+          </table>
+        </div>
+      )}
       {!rows.length && (
         <p className="muted p-5">
           {isError
@@ -1082,7 +1148,7 @@ export function InvestmentsRoute() {
         </div>
       </div>
       {r && tab === "holdings" && <Summary review={r} />}
-      <div className="mb-5 flex justify-between gap-1 border-b text-[12px] sm:justify-start sm:gap-5 sm:text-[13px]">
+      <div className="investment-tabs mb-5 flex justify-between gap-1 border-b text-[12px] sm:justify-start sm:gap-5 sm:text-[13px]">
         {tabs.map(([key, text]) => (
           <button
             key={key}

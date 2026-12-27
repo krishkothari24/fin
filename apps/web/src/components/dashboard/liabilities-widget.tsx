@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useLiabilities } from "@/lib/queries";
 import { formatDate, formatMoney } from "@/lib/format";
 import { EmptyRow, WidgetCard, WidgetEyebrow, WidgetSkeletonRows } from "./widget-card";
@@ -43,8 +44,7 @@ export function LiabilitiesWidget() {
                 {li.isOverdue && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-alert" />}
                 <div>
                   <div className="text-[13px] font-medium text-text-primary">
-                    {li.accountName}{" "}
-                    <span className="font-normal text-text-faint">•••• {li.mask ?? "----"}</span>
+                    {accountLabel(li.accountName, li.mask)}
                   </div>
                   <div className={`mt-0.5 text-[11px] ${li.isOverdue ? "text-alert" : "text-text-faint"}`}>
                     {li.nextPaymentDueDate

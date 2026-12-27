@@ -161,15 +161,13 @@ export function Worth({
   const amount = data ? money(data.netWorth) : isError ? "Unavailable" : "—";
   return (
     <section className="panel worth-card" aria-label="Net worth">
-      <h2>
-        {expanded ? (
-          "Current net worth"
-        ) : (
+      {!expanded && (
+        <h2>
           <Link to="/net-worth" state={{ range }}>
             Net worth <ChevronRight size={17} />
           </Link>
-        )}
-      </h2>
+        </h2>
+      )}
       <div className="worth-total" data-long={amount.length > 12}>
         {amount}
       </div>

@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,8 +46,7 @@ function Side({ row, heading, account }: { row: TransferSide; heading: string; a
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="min-w-0 font-medium">
-          {heading} {row.account}
-          {account?.mask && " · ••" + account.mask} <ArrowUpRight size={13} className="inline" />
+          {heading} {accountLabel(row.account, account?.mask)} <ArrowUpRight size={13} className="inline" />
         </span>
         <span className="muted">{formatDate(row.date)}</span>
       </div>

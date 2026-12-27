@@ -1,3 +1,4 @@
+import { accountLabel } from "@/lib/account-label";
 import { useLiabilities } from "@/lib/queries";
 import { formatDate, formatMoney } from "@/lib/format";
 
@@ -56,8 +57,7 @@ export function LiabilitiesRoute() {
                       {li.isOverdue && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-alert" />}
                       <div>
                         <div className="text-[14px] font-semibold text-text-primary">
-                          {li.accountName}{" "}
-                          <span className="font-normal text-text-faint">{li.mask && "•• " + li.mask}</span>
+                          {accountLabel(li.accountName, li.mask)}
                         </div>
                         <div className="mt-0.5 text-[11.5px] text-text-muted">
                           {KIND_LABELS[li.kind] ?? li.kind}

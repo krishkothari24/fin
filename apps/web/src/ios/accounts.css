@@ -1,0 +1,307 @@
+.phone-account-summary {
+  display: grid;
+  padding: 17px var(--fin-gutter) 19px;
+  border-radius: 23px;
+  background: linear-gradient(125deg, #102936 27%, #144647);
+  color: #fffdf7;
+}
+.phone-account-summary > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.phone-account-summary > strong {
+  font-size: clamp(1.75rem, 8.4vw, 2.3rem);
+  font-weight: 635;
+  letter-spacing: -0.045em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.phone-account-pair {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 0.82rem;
+  font-weight: 520;
+}
+.phone-account-pair span::before {
+  display: inline-block;
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #77e5c9;
+  vertical-align: 0.05em;
+}
+.phone-account-pair span:last-child {
+  text-align: right;
+}
+.phone-account-pair span:last-child::before {
+  background: #ffa783;
+}
+.phone-account-pair b {
+  display: block;
+  margin-top: 2px;
+  font-size: 1.05rem;
+  font-weight: 610;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.phone-bank-row,
+.phone-sync-link,
+.refresh-bank,
+.account-alert {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 0.89rem;
+  font-weight: 610;
+  letter-spacing: -0.01em;
+  color: var(--color-accent);
+}
+.phone-bank-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.phone-sync-link[data-warning="true"],
+.account-alert {
+  color: var(--color-alert);
+}
+.account-groups {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  padding-top: 3px;
+}
+.account-group {
+  min-width: 0;
+}
+.account-group h2 button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 3px;
+  min-height: 46px;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 665;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.account-group h2 svg {
+  flex: none;
+  color: var(--color-accent);
+}
+.account-group h2 [aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.account-group h2 b {
+  margin-left: auto;
+  font-weight: 600;
+  font-size: 0.9rem;
+  letter-spacing: -0.012em;
+  text-align: right;
+}
+.account-group > .panel {
+  padding-left: 13px;
+  border-radius: 18px;
+}
+.account-line {
+  display: flex;
+  align-items: center;
+  padding-right: 2px;
+}
+.account-line + .account-line,
+.home-accounts .account-link + .account-link {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.account-options {
+  display: grid;
+  place-items: center;
+  color: var(--color-accent);
+  flex: none;
+}
+.account-link {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(44%);
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+  padding: 12px 0;
+  font-size: 0.94rem;
+  font-weight: 535;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.account-name small {
+  display: block;
+  font-size: 0.79rem;
+  color: var(--color-alert);
+  margin-top: 4px;
+}
+.account-link strong {
+  font-size: 0.96rem;
+  font-weight: 630;
+  text-align: right;
+}
+.account-tile {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 3rem;
+  min-height: 2.55rem;
+  border-radius: 12px;
+  padding: 4px;
+  font-size: 0.73rem;
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: 0.025em;
+  color: var(--color-accent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.account-tile[data-kind="savings"] {
+  color: light-dark(#2958a5, #9abbff);
+}
+.account-tile[data-kind="debt"] {
+  color: var(--fin-warm);
+}
+.account-tile[data-kind="investment"] {
+  color: light-dark(#6746a8, #c9acff);
+}
+.account-actions {
+  padding-inline: var(--fin-gutter);
+}
+.account-actions > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  font-weight: 555;
+  font-size: 1rem;
+  text-align: left;
+}
+.account-actions > * + * {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.account-actions svg {
+  color: var(--color-accent);
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.account-actions svg:last-child {
+  margin-left: auto;
+  width: 17px;
+}
+.account-actions [role="switch"] span {
+  width: 46px;
+  border-radius: 20px;
+  padding: 2px;
+  background: var(--color-control);
+  margin-left: auto;
+  flex: none;
+}
+.account-actions [role="switch"] span::after {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 2px 4px #19242f35;
+  transition: transform 0.2s;
+}
+.account-actions [aria-checked="true"] span {
+  background: #0a8277;
+}
+.account-actions [aria-checked="true"] span::after {
+  transform: translateX(18px);
+}
+.bank-issues li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 12px;
+  font-size: 0.91rem;
+  background: var(--fin-apricot);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.bank-issues li + li {
+  margin-top: 6px;
+}
+.bank-updates h3 {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  margin-bottom: 3px;
+}
+.bank-updates > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 11px 0;
+  font-weight: 550;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.bank-updates > ul > li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.bank-updates time,
+.bank-updates > ul > li > span:nth-child(2) {
+  font-weight: 470;
+  font-size: 0.87rem;
+}
+
+.phone-sheet:has(.account-actions) h2 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.phone-content[data-route="/net-worth"] .worth-card {
+  padding-top: var(--fin-gutter);
+}
+.history-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(44%) auto;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.94rem;
+  letter-spacing: -0.017em;
+  overflow-wrap: anywhere;
+}
+.history-account strong {
+  font-weight: 610;
+  text-align: right;
+}
+.history-account .muted,
+.history-account small {
+  display: block;
+  font-size: 0.83rem;
+  color: var(--color-text-secondary-strong);
+  font-weight: 470;
+}
+.history-account svg {
+  color: var(--color-accent);
+}
+.history-account[aria-expanded="true"] svg {
+  grid-column: 3;
+}

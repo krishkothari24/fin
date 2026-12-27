@@ -1,3 +1,4 @@
+import { accountIdentity, accountLabel } from "@/lib/account-label";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -155,6 +156,8 @@ export default function Activity() {
   const firstDay = today.slice(0, 8) + "01";
   const monthly = start === firstDay && end === today;
   const { data: accounts } = useAccounts();
+  const selectedAccount = accounts?.find((a) => a.id === account);
+  const selected = selectedAccount && accountIdentity(selectedAccount.name, selectedAccount.mask);
   const { data, isLoading, isError, isPlaceholderData, refetch } = useTransactions({
     id,
     report,
@@ -210,9 +213,11 @@ export default function Activity() {
       {params.size > 0 ? (
         <div className="heading">
           <h1>{report ? reports[report] : "Activity"}</h1>
-          <Link className="text-link" aria-label="View all transactions" to="/transactions">
-            View all
-          </Link>
+          {(report || merchant || id) && (
+            <Link className="text-link" aria-label="View all transactions" to="/transactions">
+              View all
+            </Link>
+          )}
         </div>
       ) : (
         <TabHeading title="Activity">
@@ -272,7 +277,8 @@ export default function Activity() {
           </div>
           <div className="activity-quick">
             <label data-applied={!!account}>
-              <span>{accounts?.find((a) => a.id === account)?.name ?? "All accounts"}</span>
+              <span>{selected?.name ?? "All accounts"}</span>
+              {selected?.mask && <b>{selected.mask}</b>}
               <ChevronDown size={15} aria-hidden />
               <select
                 aria-label="Filter account"
@@ -287,8 +293,7 @@ export default function Activity() {
                   ?.filter((a) => !report || (!a.isHidden && a.type !== "investment"))
                   .map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
-                      {a.mask ? " •• " + a.mask : ""}
+                      {accountLabel(a.name, a.mask)}
                     </option>
                   ))}
               </select>
