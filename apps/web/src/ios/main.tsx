@@ -4,6 +4,7 @@ import { App } from "./app";
 import "@/index.css";
 import "./styles.css";
 import "./home.css";
+import "./activity.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

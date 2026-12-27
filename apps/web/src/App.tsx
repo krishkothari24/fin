@@ -10,7 +10,7 @@ const DashboardRoute = import.meta.env.MODE === "ios"
   ? lazy(() => import("@/ios/home"))
   : lazy(() => import("@/routes/dashboard").then((m) => ({ default: m.DashboardRoute })));
 const AccountsRoute = lazy(() => import("@/routes/accounts").then((m) => ({ default: m.AccountsRoute })));
-const TransactionsRoute = lazy(() =>
+const TransactionsRoute = import.meta.env.MODE === "ios" ? lazy(() => import("@/ios/activity")) : lazy(() =>
   import("@/routes/transactions").then((m) => ({ default: m.TransactionsRoute })),
 );
 const InvestmentsRoute = lazy(() =>

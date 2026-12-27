@@ -1,7 +1,7 @@
 import {DeviceContext} from "@/ios/context";
 import { useContext, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useItems } from "@/lib/queries";
 import { useReauth } from "@/hooks/use-reauth";
 import { useAuth } from "@/hooks/use-auth";
@@ -27,11 +27,32 @@ export function StatusBanner() {
   }, [client, syncState]);
   const { reauth, preparingItemId, activeItemId } = useReauth();
 
-  const bank=useContext(DeviceContext)?.bank;
-  if(bank&&(bank.error||bank.outcomes?.some(o=>o.state!=="ready"))){
-    return <Link role="status" className="block bg-alert/10 px-4 py-2 text-xs text-alert" to="/settings?tab=connected">
-      {bank.busy?"Syncing test accounts…":"Sync incomplete. Showing saved balances"} · Review connections →
-    </Link>;
+  const bank = useContext(DeviceContext)?.bank;
+  const { pathname, search } = useLocation();
+  if (bank) {
+    // The Accounts tab and the connection page already put recovery beside the issue.
+    if (pathname === "/accounts" || (pathname === "/settings" && /[?&]tab=(connected|restore)/.test(search))) return null;
+    const firstAccount = pathname === "/" && !items?.some(item => item.accounts);
+    if (bank.needsRestore) {
+      if (firstAccount) return null;
+      return (
+        <div role="status" className="sync-notice">
+          <span>Bank sync is paused.</span>
+          <Link to="/settings?tab=restore&action=open">Restore a backup →</Link>
+        </div>
+      );
+    }
+    if (firstAccount && bank.error) return null;
+    if (bank.error || bank.outcomes?.some(o => o.state !== "ready") || items?.some(i => i.status !== "good" ||
+        i.progress.some(p => ["partial", "waiting", "error"].includes(p.state)))) {
+      return (
+        <div role="status" className="sync-notice">
+          <span>{bank.busy ? "Refreshing…" : "Sync incomplete. Showing saved balances."}</span>
+          <Link to="/settings?tab=connected">Check sync →</Link>
+        </div>
+      );
+    }
+    return null;
   }
   const troubled = items?.find((item) => item.status !== "good");
   if (!troubled) {

@@ -1,4 +1,5 @@
-import {AccountSummary, ConnectBankRow} from "@/ios/account-summary";
+import {TabHeading} from "@/ios/tab-heading";
+import {AccountSummary, ConnectBankRow, SyncTime} from "@/ios/account-summary";
 import {DeviceContext} from "@/ios/context";
 import { LastUpdated, SyncProgress } from "@/components/sync-progress";
 import { SyncAll } from "@/components/sync-all";
@@ -138,6 +139,11 @@ export function AccountsRoute() {
 
   return (
     <div className="animate-[fadeIn_0.25s_ease]">
+      {phone && !params.size ? (
+        <TabHeading title="Accounts">
+          <Link to="/import" className="tab-add" aria-label="Add or import"><Plus aria-hidden /> Add</Link>
+        </TabHeading>
+      ) : (
       <div className="heading">
         <h1>Accounts</h1>
         <div className="flex flex-wrap gap-2">
@@ -164,6 +170,7 @@ export function AccountsRoute() {
           )}
         </div>
       </div>
+      )}
 
       {phone && !!accounts?.length && <AccountSummary/>}
       {(device?.personal || (isLocal && session?.user.email === "Personal")) && (
@@ -286,7 +293,7 @@ export function AccountsRoute() {
                       <span className="truncate text-[14px] font-semibold text-text-primary">
                         {item.institutionName ?? "Institution"}
                       </span>
-                      {item.status !== "good" && <span className="text-xs text-alert">Needs attention</span>}
+                      {!phone && item.status !== "good" && <span className="text-xs text-alert">Needs attention</span>}
                     </button>
                     <div className="flex shrink-0 items-center gap-3.5">
                       {grpAccounts.some((a) => !a.isHidden) &&
@@ -310,12 +317,15 @@ export function AccountsRoute() {
                     </div>
                   </div>
 
+                  {phone && item.status !== "good" && (
+                    <Link to="/settings?tab=connected" className="text-link text-alert px-4">Check connection →</Link>
+                  )}
                   <SyncProgress item={item} offline={!phone && !canLink} />
                   {item.source === "plaid" && (item.accounts > 0 || (trial && canLink)) && (
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border-subtle px-5 py-3">
                       {item.accounts > 0 && (
                         <div className="text-xs text-text-muted">
-                          <LastUpdated value={item.lastSyncedAt} />
+                          {phone ? <SyncTime value={item.lastSyncedAt} /> : <LastUpdated value={item.lastSyncedAt} />}
                         </div>
                       )}
                       {trial && canLink && (
@@ -355,8 +365,7 @@ export function AccountsRoute() {
                                       <span className="text-xs text-alert">Excluded from totals</span>
                                     )}
                                   </span>
-                                </Link>
-                                <span className="font-semibold">
+                                <span className="ml-auto font-semibold">
                                   {acc.currentBalance == null
                                     ? "—"
                                     : formatMoney(
@@ -365,6 +374,7 @@ export function AccountsRoute() {
                                         acc.currency,
                                       )}
                                 </span>
+                                </Link>
                                 <button
                                   type="button"
                                   className="icon-btn size-8 min-h-8"
@@ -377,7 +387,7 @@ export function AccountsRoute() {
                                   <Ellipsis size={18} />
                                 </button>
                               </div>
-                              {(trial || phone) &&
+                              {(trial || (phone && managed)) &&
                                 acc.source === "plaid" &&
                                 acc.currency === "USD" &&
                                 ["credit", "depository", "investment"].includes(acc.type) && (
@@ -432,7 +442,7 @@ export function AccountsRoute() {
                                   onClick={() => toggleDashboardHide(acc.id)}
                                   className="btn !py-1.5"
                                 >
-                                  {dashHidden ? "Show on dashboard" : "Hide on dashboard"}
+                                  {phone ? (dashHidden ? "Show on Home" : "Hide on Home") : dashHidden ? "Show on dashboard" : "Hide on dashboard"}
                                 </button>
                                 <div className="flex items-center gap-2 text-text-muted">
                                   <span>Exclude from totals</span>

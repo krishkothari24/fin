@@ -1,3 +1,4 @@
+import { PhoneCashFlow } from "@/ios/cash-flow";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
@@ -48,7 +49,14 @@ function Trends({ month }: { month: string }) {
   const points = Array.from({ length: count }, (_, i) => {
     const date = shiftMonth(start, i);
     const row = data?.find((p) => p.month === date);
-    return row ? { month: date, income: +row.income, outflow: +row.outflow, net: +row.net } : { month: date };
+    return row
+      ? {
+          month: date,
+          income: +row.income,
+          outflow: +row.outflow,
+          net: +row.net,
+        }
+      : { month: date };
   });
   return (
     <section id="trend" tabIndex={-1} aria-label="Monthly trend" className="panel scroll-m-6 overflow-hidden">
@@ -195,6 +203,22 @@ function Trends({ month }: { month: string }) {
 
 export function CashFlowRoute() {
   const { month, select } = useMonth();
+  const tools = (
+    <div className="row flex-wrap gap-3">
+      <MonthlyTools key={month} month={month} />
+      <div className="flex gap-4">
+        <Link className="text-link" to="/accounts?history=1">
+          Account history <ArrowUpRight size={14} />
+        </Link>
+        <Link className="text-link" to="/cash-forecast">
+          Cash forecast <ArrowUpRight size={14} />
+        </Link>
+      </div>
+    </div>
+  );
+  if (import.meta.env.MODE === "ios") {
+    return <PhoneCashFlow month={month} select={select} trends={<Trends month={month} />} tools={tools} />;
+  }
   return (
     <div>
       <header className="heading">
@@ -205,17 +229,7 @@ export function CashFlowRoute() {
       <div className="grid min-w-0 grid-cols-1 gap-4">
         <CashFlowWidget key={month} month={month} report />
         <Trends month={month} />
-        <div className="row flex-wrap gap-3">
-          <MonthlyTools key={month} month={month} />
-          <div className="flex gap-4">
-            <Link className="text-link" to="/accounts?history=1">
-              Account history <ArrowUpRight size={14} />
-            </Link>
-            <Link className="text-link" to="/cash-forecast">
-              Cash forecast <ArrowUpRight size={14} />
-            </Link>
-          </div>
-        </div>
+        {tools}
       </div>
     </div>
   );

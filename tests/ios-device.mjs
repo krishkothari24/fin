@@ -29,7 +29,7 @@ async function browserTest(t,code){
   const browser=await chromium.launch({channel:process.env.FIN_IOS_BROWSER||"chrome",headless:true});
   t.after(()=>browser.close());
   async function open(width=390){
-    const page=await browser.newPage({viewport:{width,height:width===690?320:844},isMobile:true,hasTouch:true,colorScheme:width===390?"dark":"light"});
+    const page=await browser.newPage({viewport:{width,height:width===690?320:width===440?956:844},isMobile:true,hasTouch:true,colorScheme:width===390?"dark":"light"});
     page.on("pageerror",e=>errors.push(e.message));
     await page.route("**/*",route=>{
       const req=route.request();
@@ -262,7 +262,7 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
 test("sample workspace navigation fits a small phone, dark portrait and landscape",async t=>{
   await browserTest(t,async open=>{
     const pages=[
-      "Overview","Accounts","Transactions","Cash flow","Investments","Bills & subscriptions",
+      "Overview","Accounts","Activity","Cash flow","Investments","Bills & subscriptions",
       "Monthly report","Monthly close","Net worth","Spending","Cash forecast","Budgets","Goals",
       "Liabilities","Manual assets","Ask Fin","Settings"
     ];
@@ -272,7 +272,11 @@ test("sample workspace navigation fits a small phone, dark portrait and landscap
       await page.getByText("Net cash flow",{exact:true}).first().waitFor();
       for(const name of pages){
         let route="/";
-        if(name!=="Overview"){
+        if(["Accounts","Activity","Cash flow"].includes(name)){
+          const link=page.getByRole("navigation",{name:"Quick navigation"}).getByRole("link",{name,exact:true});
+          route=await link.getAttribute("href");
+          await link.click();
+        }else if(name!=="Overview"){
           await page.getByRole("button",{name:"Open navigation"}).click();
           const nav=page.getByRole("dialog");
           const link=nav.getByRole("link",{name,exact:true});
@@ -295,5 +299,56 @@ test("sample workspace navigation fits a small phone, dark portrait and landscap
       await page.close();
     }
     t.diagnostic(pages.length*3+" mobile route and viewport combinations");
+  });
+});
+
+test("Pro Max sample keeps the charge, search and category totals in sync",async t=>{
+  await browserTest(t,async open=>{
+    const page=await open(440);
+    const by=(role,name)=>page.getByRole(role,{name,exact:true});
+    await page.emulateMedia({colorScheme:"dark"});
+    await page.addStyleTag({content:"html{font-size:20px!important}"});
+    await by("button","Explore sample data").click();
+    const chart=by("slider","Account balance history");
+    await chart.press("Home");
+    assert.equal(await chart.getAttribute("aria-valuenow"),"0");
+    await chart.press("ArrowRight");
+    assert.equal(await chart.getAttribute("aria-valuenow"),"1");
+    await by("link","Find a transaction").click();
+    const search=by("searchbox","Search transactions");
+    await search.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.type==="search");
+    await search.fill("Equinox");
+    const charge=page.getByRole("button",{name:/Equinox.*Personal care/}).first();
+    await charge.click();
+    await page.getByRole("button",{name:/Category.*Personal care/}).click();
+    await by("button","Entertainment").click();
+    await by("button","Save changes").click();
+    const updated=page.getByRole("button",{name:/Equinox.*Entertainment/}).first();
+    await updated.waitFor();
+    assert.equal(await search.inputValue(),"Equinox");
+    assert(await charge.count()>0,"other months should keep their original category");
+    const month=await updated.evaluate(el=>el.previousElementSibling.querySelector("time").dateTime.slice(0,7));
+    await by("link","Cash flow").click();
+    const picker=page.getByLabel("Select month");
+    await picker.waitFor();
+    if(await picker.inputValue()!==month) await by("button","Previous month").click();
+    const category=page.getByRole("link",{name:/Entertainment/}).first();
+    await category.click();
+    await updated.waitFor();
+    assert.equal(await page.locator("main").evaluate(el=>el.scrollWidth-el.clientWidth),0);
+    await updated.click();
+    await page.getByText("Notes & tags",{exact:true}).click();
+    const note=by("textbox","Note");
+    await note.focus();
+    await page.setViewportSize({width:440,height:480});
+    await page.waitForFunction(()=>{
+      const box=document.activeElement.getBoundingClientRect();
+      const bounds=document.querySelector(".phone-sheet-body").getBoundingClientRect();
+      return box.top>=bounds.top&&box.bottom<=bounds.bottom;
+    });
+    await note.press("Escape");
+    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await page.close();
   });
 });

@@ -215,8 +215,7 @@ function DashboardTab() {
   return (
     <div className="flex flex-col gap-[18px]">
       <div className="rounded-[14px] border border-border-subtle bg-surface px-5 py-[18px]">
-        <h2 className="mb-3">Widgets</h2>
-        {phone&&<p className="muted mb-2">Use the arrows to change the order. Switch off any sections you don’t need.</p>}
+        <h2 className="mb-3">{phone ? "Home sections" : "Widgets"}</h2>
         <div className="flex flex-col gap-2">
           {sorted.map((w, idx) => (
             <div key={w.id} className="flex items-center justify-between gap-2 border-b py-1.5 last:border-0">

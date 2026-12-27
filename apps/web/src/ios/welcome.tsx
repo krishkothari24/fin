@@ -35,10 +35,10 @@ export function Welcome({ native, signedIn, busy, error, open, signOut, retry }:
           </h1>
           <p>
             {signedIn
-              ? "Use Face ID or your iPhone passcode to pick up where you left off."
+              ? "Unlock with Face ID or your passcode."
               : native
-                ? "See your accounts, spending, and goals in one place."
-                : "Take a look around Fin with sample accounts and transactions."}
+                ? "Sign in to get started or restore a backup."
+                : "Try Fin with sample accounts."}
           </p>
         </section>
         <div className="fin-choices">

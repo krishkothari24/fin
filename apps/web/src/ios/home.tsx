@@ -1,10 +1,11 @@
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import { Link } from "react-router";
 import {
-  ArrowDownLeft,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Search,
+  Wallet,
   ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
   ChevronRight,
   FileText,
   FileUp,
@@ -15,13 +16,13 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { WidgetId } from "@fin/shared";
-import { currentMonth, money, monthName } from "@/lib/format";
-import { flowLink } from "@/lib/cash-flow";
+import { currentMonth } from "@/lib/format";
+import { MonthFlow, MonthSelect } from "./month-flow";
 import { useMonth } from "@/hooks/use-month";
-import { useDashboardConfig, useItems, useManualAssets, useReview } from "@/lib/queries";
+import { useDashboardConfig, useItems, useManualAssets } from "@/lib/queries";
 import { AccountsWidget } from "@/components/dashboard/accounts-widget";
 import { SpendingWidget } from "@/components/dashboard/spending-widget";
-import { RecentTransactionsWidget } from "@/components/dashboard/recent-transactions-widget";
+import { RecentActivity } from "./activity-row";
 import { LiabilitiesWidget } from "@/components/dashboard/liabilities-widget";
 import { HoldingsWidget } from "@/components/dashboard/holdings-widget";
 import { RecurringWidget } from "@/components/dashboard/recurring-widget";
@@ -34,26 +35,55 @@ import { Worth } from "./worth";
 import cards from "./assets/first-account.svg";
 
 const startOptions = [
-  [FileUp, "Add or import", "Enter balances or upload a statement", "/import"],
-  [FolderLock, "Restore a backup", "Use an encrypted Fin file", "/settings?tab=restore"],
-  [HousePlus, "Add an asset or debt", "Include property, loans, or other assets", "/manual-assets"],
+  [FileUp, "Enter balances or import a file", "/import"],
+  [FolderLock, "Restore a backup", "/settings?tab=restore&action=open"],
+  [HousePlus, "Add an asset or debt", "/manual-assets"],
 ] as const;
+
+function Shortcuts() {
+  return (
+    <nav className="home-quick" aria-label="Shortcuts">
+      <Link to="/transactions" state={{ find: true }} aria-label="Find a transaction">
+        <span>
+          <Search />
+        </span>
+        Find
+      </Link>
+      <Link to="/recurring">
+        <span>
+          <CalendarDays />
+        </span>
+        Bills
+      </Link>
+      <Link to="/budgets">
+        <span>
+          <Wallet />
+        </span>
+        Budgets
+      </Link>
+      <Link to="/investments">
+        <span>
+          <ChartNoAxesCombined />
+        </span>
+        Investments
+      </Link>
+    </nav>
+  );
+}
 
 function FirstAccount() {
   const { bank } = useContext(DeviceContext)!;
   const linked = !!bank.account?.connections.length;
   const ready = bank.account?.realm === "sandbox" && !linked;
-  const live = bank.account?.realm === "production";
-  if (live)
+  if (bank.account?.realm === "production" && linked)
     return (
       <section className="panel first-bank">
         <img src={cards} width="210" height="130" alt="" />
-        <h1>Restore your Fin backup</h1>
+        <h1>Bring your history to this iPhone</h1>
         <p>
-          Your {bank.account?.connections.length} bank connections are saved. Open your encrypted .finphone
-          file to bring your history and edits to this iPhone. You won’t need to link again.
+          Your banks are already connected. Open your encrypted Fin backup to restore your accounts and edits.
         </p>
-        <Link to="/settings?tab=restore" className="fin-key">
+        <Link to="/settings?tab=restore&action=open" className="fin-key">
           Restore a backup <ArrowRight size={19} />
         </Link>
       </section>
@@ -63,25 +93,27 @@ function FirstAccount() {
       <section className="panel first-bank">
         <img src={cards} width="210" height="130" alt="" />
         <h1>{linked ? "Your bank is connected" : "Add your first account"}</h1>
-        <p>
-          {linked
-            ? "Check your sync status to bring in your balances and transactions."
-            : ready
-              ? "Try Fin with a test bank in Plaid Sandbox. No real bank details needed."
-              : "Check your bank connections or restore an encrypted backup."}
-        </p>
-        {ready || (bank.busy && !linked) ? (
-          <button className="fin-key" disabled={bank.busy} onClick={() => void bank.connect("demo")}>
-            {bank.busy ? "Checking connections…" : "Connect test bank"} <ArrowRight size={19} />
+        {ready ? (
+          <>
+            <p>Try a test bank in Plaid Sandbox. No real bank details needed.</p>
+            <button className="fin-key" disabled={bank.busy} onClick={() => void bank.connect("demo")}>
+              {bank.busy ? "Connecting…" : "Connect test bank"} <ArrowRight size={19} />
+            </button>
+          </>
+        ) : bank.busy ? (
+          <p role="status">Checking your accounts…</p>
+        ) : linked || bank.error ? (
+          <button className="fin-key" onClick={() => void bank.sync()}>
+            Retry sync <ArrowRight size={19} />
           </button>
         ) : (
-          <Link to="/settings?tab=connected" className="fin-key">
-            Bank sync and connections <ArrowRight size={19} />
+          <Link className="fin-key" to="/import">
+            Add an account <ArrowRight size={19} />
           </Link>
         )}
-        {ready && (
+        {(linked || bank.error) && (
           <Link className="first-link" to="/settings?tab=connected">
-            Plaid Link options
+            View connections
           </Link>
         )}
         {bank.error && (
@@ -92,110 +124,21 @@ function FirstAccount() {
       </section>
       <h2>Other ways to start</h2>
       <div className="panel first-options">
-        {startOptions.map(([Icon, label, description, to]) => (
-          <Link key={to} to={to}>
-            <span>
-              <Icon size={20} aria-hidden />
-            </span>
-            <span>
-              <b>{label}</b>
-              <small>{description}</small>
-            </span>
-            <ChevronRight size={17} aria-hidden />
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MonthSelect() {
-  const { month, select } = useMonth();
-  return (
-    <label className="phone-month">
-      {monthName(month)}
-      <ChevronDown size={15} />
-      <input
-        type="month"
-        min="1900-01"
-        max={currentMonth()}
-        aria-label="Select month"
-        value={month}
-        onChange={(e) => select(e.target.value)}
-        onClick={(e) => {
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            /* iOS opens the picker directly. */
-          }
-        }}
-      />
-    </label>
-  );
-}
-
-function MonthFlow({ month }: { month: string }) {
-  const { data } = useReview(month);
-  const values = data?.hasData ? data.current : null;
-  const scale = values ? Math.max(Math.abs(+values.income), Math.abs(+values.outflow), 0.01) : 1;
-  const summary = [
-    ["Income", ArrowDownLeft, values?.income, data ? flowLink(data, { kind: "income" }) : "/cash-flow"],
-    ["Spending", ArrowUpRight, values?.outflow, "/spending?month=" + month],
-  ] as const;
-  return (
-    <section className="panel phone-flow">
-      <div className="flow-header">
-        <h2>
-          <Link to={"/cash-flow?month=" + month}>
-            Cash flow <ChevronRight size={16} />
-          </Link>
-        </h2>
-        <MonthSelect />
-      </div>
-      {values ? (
-        <>
-          {summary.map(([title, Icon, amount, to]) => (
-            <Link key={title} to={to} className="flow-amount">
-              <span className="flow-glyph">
-                <Icon size={18} />
+        {startOptions
+          .filter(([, , to]) => to !== "/import" || ready || linked || bank.error)
+          .map(([Icon, label, to]) => (
+            <Link key={to} to={to}>
+              <span>
+                <Icon size={20} aria-hidden />
               </span>
-              <span className="flow-label">{title}</span>
-              <span className="flow-track" aria-hidden>
-                <i style={{ width: (Math.abs(Number(amount)) / scale) * 100 + "%" }} />
+              <span>
+                <b>{label}</b>
               </span>
-              <strong>{money(amount!)}</strong>
+              <ChevronRight size={17} aria-hidden />
             </Link>
           ))}
-          <Link to={"/report?month=" + month} className="flow-bottom">
-            <span>
-              <span>Net cash flow</span>{" "}
-              <b className={Number(values.net) < 0 ? "text-danger" : "text-success"}>
-                {Number(values.net) > 0 ? "+" : ""}
-                {money(values.net)}
-              </b>
-            </span>
-            {data?.savingsRate != null && (
-              <span>
-                Savings rate <b>{data.savingsRate}%</b>
-              </span>
-            )}
-          </Link>
-        </>
-      ) : (
-        <div className="flow-quiet">
-          <span>Net cash flow</span>
-          <p>{data ? "No posted activity this month." : "Loading…"}</p>
-        </div>
-      )}
-      {!!data?.excludedCurrency && (
-        <Link
-          className="text-link text-alert"
-          to={"/transactions?report=currency&start=" + data.start + "&end=" + data.end}
-        >
-          {data.excludedCurrency} excluded for other or unknown currencies
-        </Link>
-      )}
-    </section>
+      </div>
+    </div>
   );
 }
 
@@ -203,7 +146,7 @@ const widgets: Record<WidgetId, React.ComponentType<{ month: string; defaultRang
   net_worth: Worth,
   cash_flow: MonthFlow,
   accounts: AccountsWidget,
-  recent_transactions: RecentTransactionsWidget,
+  recent_transactions: RecentActivity,
   spending_by_category: SpendingWidget,
   holdings: HoldingsWidget,
   liabilities: LiabilitiesWidget,
@@ -246,12 +189,15 @@ export default function PhoneHome() {
           <MonthSelect />
         </div>
       )}
-      {visible.map(({ id }) => {
+      {visible.map(({ id }, index) => {
         const Widget = widgets[id];
         return (
-          <div key={id} className="fin-widget" data-widget={id}>
-            <Widget month={month} defaultRangeDays={config.defaultRangeDays} />
-          </div>
+          <Fragment key={id}>
+            <div className="fin-widget" data-widget={id}>
+              <Widget month={month} defaultRangeDays={config.defaultRangeDays} />
+            </div>
+            {index === 0 && !assetsOnly && <Shortcuts />}
+          </Fragment>
         );
       })}
       {assetsOnly && (
@@ -277,7 +223,7 @@ export default function PhoneHome() {
         )}
         <Link to="/settings?tab=dashboard">
           <SlidersHorizontal />
-          Customize overview
+          Customize home
         </Link>
       </div>
       {month === currentMonth() && !assetsOnly && <AdvisorReviewStrip />}

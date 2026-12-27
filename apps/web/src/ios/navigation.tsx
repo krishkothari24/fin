@@ -1,4 +1,4 @@
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -27,10 +27,11 @@ import {
   TrendingUp,
   UserRound,
   Wallet,
-  X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { useAlerts, useItems } from "@/lib/queries";
+import { useAlerts, useItems, useManualAssets } from "@/lib/queries";
+import { LockButton, Mode } from "./tab-heading";
+import { PhoneSheet } from "./sheet";
 import { FinBrand } from "./brand";
 import { DeviceContext } from "./context";
 
@@ -43,32 +44,29 @@ const tabs = [
 
 const groups = [
   [
-    "Money",
-    [
-      ["Investments", "/investments", ChartNoAxesCombined],
-      ["Bills & subscriptions", "/recurring", CalendarDays],
-      ["Accounts", "/accounts", Landmark],
-      ["Transactions", "/transactions", ArrowLeftRight],
-      ["Cash flow", "/cash-flow", ChartPie],
-      ["Import data", "/import", FileUp],
-    ],
-  ],
-  [
-    "Planning",
+    "Plan",
     [
       ["Budgets", "/budgets", Wallet],
       ["Goals", "/goals", Goal],
+      ["Bills & subscriptions", "/recurring", CalendarDays],
       ["Cash forecast", "/cash-forecast", TrendingUp],
-      ["Liabilities", "/liabilities", ReceiptText],
-      ["Manual assets", "/manual-assets", Trees],
     ],
   ],
   [
-    "Reports",
+    "Explore",
     [
+      ["Investments", "/investments", ChartNoAxesCombined],
       ["Net worth", "/net-worth", CircleDollarSign],
       ["Spending", "/spending", ChartPie],
       ["Monthly report", "/report", FileText],
+    ],
+  ],
+  [
+    "Manage",
+    [
+      ["Manual assets", "/manual-assets", Trees],
+      ["Liabilities", "/liabilities", ReceiptText],
+      ["Import data", "/import", FileUp],
       ["Monthly close", "/monthly-close", BookOpenCheck],
     ],
   ],
@@ -77,60 +75,45 @@ const groups = [
 function TopBar() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { personal, bank } = useContext(DeviceContext)!;
-  const { signOut } = useAuth();
   const alerts = useAlerts();
   const items = useItems();
+  const manual = useManualAssets();
+  const hasData =
+    items.data?.some((i) => i.accounts) || manual.data?.assets.length || manual.data?.liabilities.length;
   const home = pathname === "/";
-  const canGoBack = !tabs.some(([, path]) => path === pathname) || (pathname === "/transactions" && !!search);
-  const sandbox =
-    personal &&
-    ((bank.account?.realm === "sandbox" && bank.account.connections.length) ||
-      items.data?.some((i) => i.institutionName?.startsWith("Plaid Sandbox · ")));
+  const detail =
+    !tabs.some(([, path]) => path === pathname) ||
+    (pathname === "/transactions" && !!search) ||
+    (pathname === "/accounts" && !!search);
+  if (!home && !detail) return null;
   return (
     <header className="phone-header">
-      {canGoBack ? (
+      {home ? (
+        <>
+          <Link to="/" className="phone-logo" aria-label="Fin home">
+            <FinBrand />
+          </Link>
+          <Mode />
+        </>
+      ) : (
         <button className="phone-back" onClick={() => void navigate(-1)}>
           <ChevronLeft size={23} aria-hidden />
           Back
         </button>
-      ) : (
-        <Link to="/" className="phone-logo" aria-label="Fin home">
-          <FinBrand />
-        </Link>
-      )}
-      {!canGoBack && !personal && <span className="phone-mode">Sample</span>}
-      {!canGoBack && !!sandbox && (
-        <Link className="phone-mode" to="/settings?tab=connected">
-          Sandbox
-        </Link>
-      )}
-      {!canGoBack && personal && bank.account?.realm === "production" && (
-        <Link className="phone-mode" to="/settings?tab=connected">
-          {bank.busy
-            ? "Syncing…"
-            : bank.error || bank.needsRestore || bank.outcomes?.some((r) => r.state !== "ready")
-              ? "Check sync"
-              : "Live"}
-        </Link>
       )}
       <div className="phone-tools">
-        {home ? (
+        {home && !!hasData && (
           <Link to="/settings?tab=dashboard" aria-label="Customize home">
-            <SlidersHorizontal />
-          </Link>
-        ) : (
-          <Link to="/ask" aria-label="Ask Fin">
-            <Sparkles />
+            <SlidersHorizontal aria-hidden />
           </Link>
         )}
-        <Link to="/settings?tab=alerts" aria-label="Current alerts">
-          <Bell />
-          {!!alerts.data?.alerts.length && <span className="phone-alert-dot" />}
-        </Link>
-        <button onClick={() => void signOut()} aria-label={personal ? "Lock Fin" : "Leave sample"}>
-          {personal ? <LockKeyhole /> : <LogOut />}
-        </button>
+        {pathname !== "/settings" && !!hasData && (
+          <Link to="/settings?tab=alerts" aria-label="Current alerts">
+            <Bell aria-hidden />
+            {!!alerts.data?.alerts.length && <span className="phone-alert-dot" />}
+          </Link>
+        )}
+        <LockButton />
       </div>
     </header>
   );
@@ -139,90 +122,54 @@ function TopBar() {
 function MoreSheet({ dismiss }: { dismiss: () => void }) {
   const { personal } = useContext(DeviceContext)!;
   const { session, signOut } = useAuth();
-  const sheet = useRef<HTMLDivElement>(null);
-  const dragStart = useRef<number | null>(null);
-  function resetDrag() {
-    dragStart.current = null;
-    sheet.current?.style.removeProperty("translate");
-    sheet.current?.removeAttribute("data-dragging");
-  }
   return (
-    <Dialog.Portal>
-      <Dialog.Overlay className="phone-scrim" />
-      <Dialog.Content ref={sheet} className="phone-sheet" aria-describedby={undefined}>
-        <div
-          className="phone-sheet-heading"
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            dragStart.current = event.clientY;
-            sheet.current?.setAttribute("data-dragging", "");
-          }}
-          onPointerMove={(event) => {
-            if (!event.isPrimary || dragStart.current === null || !sheet.current) return;
-            sheet.current.style.translate = "0 " + Math.max(0, event.clientY - dragStart.current) + "px";
-          }}
-          onPointerUp={(event) => {
-            if (!event.isPrimary || dragStart.current === null) return;
-            const distance = event.clientY - dragStart.current;
-            resetDrag();
-            if (distance > 70) dismiss();
-          }}
-          onLostPointerCapture={resetDrag}
-        >
-          <Dialog.Title>More</Dialog.Title>
-          <Dialog.Close aria-label="Close navigation">
-            <X size={20} />
-          </Dialog.Close>
-        </div>
-        <div className="phone-sheet-body">
-          <Link to="/settings?tab=profile" className="phone-profile" onClick={dismiss}>
-            <span className="phone-profile-icon">
-              <UserRound size={21} />
-            </span>
-            <span>
-              <strong>{personal ? "Your profile" : "Sample data"}</strong>
-              <small>{personal ? session?.user.email : "Edits are temporary"}</small>
-            </span>
-            <ChevronRight size={19} />
+    <PhoneSheet title="More" closeLabel="Close navigation" dismiss={dismiss}>
+      <div className="phone-menu">
+        <Link to="/settings?tab=profile" className="phone-profile" onClick={dismiss}>
+          <span className="phone-profile-icon">
+            <UserRound size={21} />
+          </span>
+          <span>
+            <strong>{personal ? "Your profile" : "Sample data"}</strong>
+            <small>{personal ? session?.user.email : "Edits are temporary"}</small>
+          </span>
+          <ChevronRight size={19} />
+        </Link>
+        <div className="phone-shortcuts">
+          <Link to="/ask" onClick={dismiss}>
+            <Sparkles />
+            Ask Fin
           </Link>
-          <div className="phone-shortcuts">
-            <Link to="/ask" onClick={dismiss}>
-              <Sparkles />
-              Ask Fin
-            </Link>
-            <Link to="/settings" onClick={dismiss}>
-              <Settings2 />
-              Settings
-            </Link>
-          </div>
-          {groups.map(([title, links]) => (
-            <section key={title}>
-              <h3>{title}</h3>
-              <div className="phone-menu-list">
-                {links.map(([name, to, Icon]) => (
-                  <NavLink key={to} to={to} onClick={dismiss}>
-                    <Icon size={20} aria-hidden />
-                    {name}
-                    <ChevronRight size={16} aria-hidden />
-                  </NavLink>
-                ))}
-              </div>
-            </section>
-          ))}
-          <button
-            className="phone-exit"
-            onClick={() => {
-              dismiss();
-              void signOut();
-            }}
-          >
-            {personal ? <LockKeyhole size={19} /> : <LogOut size={19} />}
-            {personal ? "Lock Fin" : "Leave sample"}
-          </button>
+          <Link to="/settings" onClick={dismiss}>
+            <Settings2 />
+            Settings
+          </Link>
         </div>
-      </Dialog.Content>
-    </Dialog.Portal>
+        {groups.map(([title, links]) => (
+          <section key={title}>
+            <h3>{title}</h3>
+            <div className="phone-menu-list">
+              {links.map(([name, to, Icon]) => (
+                <NavLink key={to} to={to} onClick={dismiss}>
+                  <Icon size={20} aria-hidden />
+                  {name}
+                </NavLink>
+              ))}
+            </div>
+          </section>
+        ))}
+        <button
+          className="phone-exit"
+          onClick={() => {
+            dismiss();
+            void signOut();
+          }}
+        >
+          {personal ? <LockKeyhole size={19} /> : <LogOut size={19} />}
+          {personal ? "Lock Fin" : "Leave sample"}
+        </button>
+      </div>
+    </PhoneSheet>
   );
 }
 
@@ -256,11 +203,40 @@ function TabBar() {
 }
 
 export function PhoneFrame({ children, notices }: { children: ReactNode; notices: ReactNode }) {
-  const { pathname, search } = useLocation();
+  const { key, pathname, search } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const positions = useRef(new Map<string, number>());
+  // A detail page can load before the previous list is tall enough to restore.
+  useLayoutEffect(() => {
+    const node = main.current!;
+    const saved = positions.current.get(key);
+    let observer: ResizeObserver | undefined;
+    if (saved) {
+      const restore = () => {
+        if (node.scrollHeight - node.clientHeight >= saved) {
+          node.scrollTop = saved;
+          observer?.disconnect();
+        }
+      };
+      observer = new ResizeObserver(restore);
+      observer.observe(node.querySelector(".phone-content")!);
+      restore();
+    }
+    const stop = () => observer?.disconnect();
+    node.addEventListener("pointerdown", stop, { once: true });
+    const history = positions.current;
+    return () => {
+      stop();
+      node.removeEventListener("pointerdown", stop);
+      if (history.size >= 40) history.delete(history.keys().next().value!);
+      history.set(key, node.scrollTop);
+    };
+  }, [key]);
   return (
     <div className="workspace phone-frame">
       <TopBar />
       <main
+        ref={main}
         className="phone-scroll"
         key={pathname === "/transactions" || pathname === "/settings" ? pathname + search : pathname}
       >

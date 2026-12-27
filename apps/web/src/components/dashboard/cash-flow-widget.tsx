@@ -40,7 +40,7 @@ export function CashFlowWidget({
       <div className="row mb-2 gap-1 sm:mb-5">
         <h2>
           {report ? (
-            "Sankey"
+            import.meta.env.MODE === "ios" ? "Flow map" : "Sankey"
           ) : (
             <Link
               className="inline-flex items-center gap-1.5 whitespace-nowrap hover:text-accent"

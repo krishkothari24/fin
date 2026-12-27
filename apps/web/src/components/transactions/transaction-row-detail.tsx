@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { useAccounts } from "@/lib/queries";
+import { invalidateTransactionQueries, useTransactionEditor } from "@/hooks/use-transaction-editor";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PLAID_PRIMARY_CATEGORIES } from "@fin/shared";
@@ -12,60 +12,28 @@ import { FormField } from "@/components/ui/form-field";
 import { splitFormSchema } from "@/lib/schemas/split";
 import { categoryLabel } from "@/lib/schemas/budget";
 
-function invalidateTransactionQueries(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: ["alerts"] });
-  queryClient.invalidateQueries({ queryKey: ["transactions"] });
-  for (const key of ["spending", "cash-flow", "review", "budgets", "recurring"])
-    queryClient.invalidateQueries({ queryKey: [key] });
-}
-
 /** Inline edit panel rendered below a transaction row: note, tags, category override, split entry point. */
 export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onClose: () => void }) {
-  const [note, setNote] = useState(tx.note ?? "");
-  const [tagInput, setTagInput] = useState("");
-  const [tags, setTags] = useState<string[]>(tx.tags);
-  const [categoryOverride, setCategoryOverride] = useState(tx.categoryOverride ?? "");
-  const [useMerchantRule, setUseMerchantRule] = useState(false);
-  const [splitDialogOpen, setSplitDialogOpen] = useState(false);
-  const queryClient = useQueryClient();
-  const { showToast } = useToast();
-
-  const { data: accounts } = useAccounts();
-  const invalidSplits =
-    tx.splits.length > 0 &&
-    tx.splits.reduce((sum, line) => sum + Math.round(Number(line.amount) * 10000), 0) !==
-      Math.round(Number(tx.amount) * 10000);
-  const imported = accounts?.find((a) => a.id === tx.accountId)?.source === "import";
-  const remove = useMutation({
-    mutationFn: () => api.delete("/imports/" + tx.accountId + "/transactions/" + tx.id),
-    onSuccess: () => {
-      onClose();
-      queryClient.invalidateQueries();
-      showToast("Entry removed.");
-    },
-  });
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      api.patch(`/transactions/${tx.id}`, {
-        note: note || null,
-        ...(useMerchantRule || categoryOverride !== (tx.categoryOverride ?? "")
-          ? { categoryOverride: categoryOverride || null, useMerchantRule }
-          : {}),
-        tags,
-      }),
-    onSuccess: () => {
-      showToast(useMerchantRule ? "Merchant rule saved." : "Saved.");
-      if (useMerchantRule) queryClient.invalidateQueries({ queryKey: ["merchant-rules"] });
-      invalidateTransactionQueries(queryClient);
-      onClose();
-    },
-  });
-
-  function addTag() {
-    const value = tagInput.trim();
-    if (value && !tags.includes(value)) setTags([...tags, value]);
-    setTagInput("");
-  }
+  const {
+    note,
+    setNote,
+    tagInput,
+    setTagInput,
+    tags,
+    setTags,
+    categoryOverride,
+    setCategoryOverride,
+    useMerchantRule,
+    setUseMerchantRule,
+    splitDialogOpen,
+    setSplitDialogOpen,
+    accounts,
+    invalidSplits,
+    imported,
+    remove,
+    saveMutation,
+    addTag,
+  } = useTransactionEditor(tx, onClose);
 
   return (
     <div className="bg-bg px-5 pb-5 pt-2">
@@ -104,8 +72,7 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
       </div>
       {tx.authorizedDate && tx.authorizedDate !== tx.date && (
         <p className="muted mb-3">
-          Authorized {tx.authorizedDate}
-           · {tx.pending ? "Pending" : "Posted " + tx.date}
+          Authorized {tx.authorizedDate}· {tx.pending ? "Pending" : "Posted " + tx.date}
         </p>
       )}
       {invalidSplits && (
@@ -241,10 +208,14 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
   );
 }
 
-function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void }) {
+export function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void }) {
   const [lines, setLines] = useState(
     tx.splits.length > 0
-      ? tx.splits.map((s) => ({ amount: s.amount, category: s.category ?? "", note: s.note ?? "" }))
+      ? tx.splits.map((s) => ({
+          amount: s.amount,
+          category: s.category ?? "",
+          note: s.note ?? "",
+        }))
       : [
           { amount: "", category: "", note: "" },
           { amount: "", category: "", note: "" },
@@ -315,8 +286,9 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
     >
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         {lines.map((line, i) => (
-          <div key={i} className="flex items-start gap-2">
+          <div key={i} className="split-line flex items-start gap-2">
             <input
+              aria-label={"Amount for split " + (i + 1)}
               className="input w-[100px]"
               inputMode="decimal"
               placeholder="0.00"
@@ -324,6 +296,7 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
               onChange={(e) => updateLine(i, { amount: e.target.value })}
             />
             <select
+              aria-label={"Category for split " + (i + 1)}
               className="input flex-1"
               value={line.category}
               onChange={(e) => updateLine(i, { category: e.target.value })}
@@ -350,7 +323,7 @@ function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void 
                 type="button"
                 onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
                 className="mt-2.5 text-text-faint hover:text-danger"
-                aria-label="Remove line"
+                aria-label={"Remove line " + (i + 1)}
               >
                 ✕
               </button>

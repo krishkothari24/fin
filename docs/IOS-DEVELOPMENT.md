@@ -6,11 +6,13 @@ See the [build plan](./IOS-BUILD-PLAN.md) for checkpoint status and the [TestFli
 
 Choose **Explore sample data** on the sign-in or unlock screen to preview Fin without using a bank connection. The sample resets when you leave. Home opens with net worth and cash flow for new profiles. Existing layouts keep their saved widget order and visibility.
 
-- Drag across the chart to inspect a balance. Use the sliders icon on Home to reorder widgets or change the starting date range.
-- Tap **Activity** for transactions. Tap **More** for reports, planning, imports and settings. Swipe down on the header or use the close button to dismiss it.
-- Signed-in users can open **More → Settings → Backup & restore** to save or restore an encrypted copy. The first-account screen links to the same restore form.
+- Tap or drag the net worth chart. The selected balance remains visible until you clear it or change the range. Tap **Net worth** to compare months. The sliders icon on Home changes the starting range and widget order.
+- Tap **Find** to search, or tap a charge under **Recent activity**. Choose **Category** and save to edit just that charge. Check the merchant box only to make a rule. **Activity → Rules** manages rules.
+- **Cash flow** opens spending by category. Select a category for the matching activity. Use **Flow map** or **Trends** for other views.
+- **Accounts → Refresh** checks linked banks. Tap the sync status to manage connections. **More** groups planning, reports, imports and settings.
+- Signed-in users can open **More → Settings → Backup & restore**. Select **Save a copy** or **Restore**. A returning owner's **Restore a backup** link opens the restore form directly.
 
-For a focused visual check, run the [login smoke check](#login-smoke-check) command with `-only-testing:FinUITests/FinUITests/testPhoneInterface` on a disposable simulator. It captures six screens using sample accounts and an isolated test login. After `pnpm ios:sync`, `node --test --test-name-pattern='sample workspace navigation' tests/ios-device.mjs` checks the bundled phone routes at three viewport sizes.
+After `pnpm ios:sync`, use `node --test --test-name-pattern='Pro Max sample' tests/ios-device.mjs` for the bundled large-text flow. For a native walkthrough on an isolated Pro Max simulator named with the prefix `Fin QA `, choose the **App** scheme and run `FinUITests/testDailyPhoneFlow`. This opens the built-in sample and captures five screens. The existing login fixture test is separate.
 
 ## Google login and profile isolation
 
@@ -52,7 +54,7 @@ Use the owner's Apple Developer team, register the production App ID and the dev
 
 ## Standalone Plaid Sandbox
 
-With a new test profile, open **Accounts → Bank sync and connections → Connect test bank**. This creates a single Sandbox checking account through [Plaid's test API](https://plaid.com/docs/api/sandbox/#sandboxpublic_tokencreate). No Mac, pairing code, or real bank credentials are needed. The same profile reuses its active test connection. **Sync now** and unlocking refresh the saved balance and activity. Disconnect stops sync. Remove the saved account separately to erase its local data.
+With a new test profile, open **Connect test bank** on Home or **Accounts → Bank connections → Connect test bank**. This creates a single Sandbox checking account through [Plaid's test API](https://plaid.com/docs/api/sandbox/#sandboxpublic_tokencreate). No Mac, pairing code, or real bank credentials are needed. The same profile reuses its active test connection. **Refresh** on Accounts, **Sync now** in Settings and unlocking refresh the saved balance and activity. Disconnect stops sync. Remove the saved account separately to erase its local data.
 
 For the native Link sheet, expand **Choose a bank in Plaid Link** and select **Open Plaid Link**. Use [Plaid’s Sandbox test credentials](https://plaid.com/docs/sandbox/test-credentials/) with First Platypus Bank. Institution OAuth and new Production links require separate setup. Do not connect an existing bank or restore a real backup for this check.
 
@@ -70,7 +72,7 @@ The isolated `testSandboxBank` and `testSandboxLinkSheet` UI tests use the same 
 
 ## Standalone sync for existing Plaid connections
 
-On unlock and **Sync now**, the native client checks the session through `fin-live`. The function verifies the Supabase access token and the active session, then chooses the environment from the authenticated owner. It returns the Sandbox route for a user without a completed transfer. A connection error leaves the phone's data intact. An outage cannot silently send a migrated user into a new test connection.
+When you unlock or refresh, the native client checks the session through `fin-live`. The function verifies the Supabase access token and the active session, then chooses the environment from the authenticated owner. It returns the Sandbox route for a user without a completed transfer. A connection error leaves the phone's data intact. An outage cannot silently send a migrated user into a new test connection.
 
 - The private `fin_live` schema holds the owner, login references, an Item digest, import state, rate counters and references to encrypted grants in [Supabase Vault](https://supabase.com/docs/guides/database/vault). Phone roles have no direct table grants. Keep the Vault and database administrator roles tightly restricted.
 - The Production function supports existing accounts and read-only batches. It checks the original account selection, institution login and previously active product before reading. New links, exchanges, forced balance refreshes, disconnects and new product activation are absent from this path.

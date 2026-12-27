@@ -5,6 +5,7 @@ import { useNetWorth, useAccounts, useManualAssets } from "@/lib/queries";
 import { NetWorthWidget } from "@/components/dashboard/net-worth-widget";
 import { formatDate, money, monthName } from "@/lib/format";
 
+const BalanceMonths = lazy(() => import("@/ios/balance-months"));
 const PhoneWorth=lazy(()=>import("@/ios/worth").then(m=>({default:m.Worth})));
 
 export function NetWorthRoute() {
@@ -27,7 +28,9 @@ export function NetWorthRoute() {
       name: a.name,
       balance: Number(a.currentBalance),
       subtitle: a.institutionName,
-      href: a.type === "investment" ? "/investments" : "/accounts",
+      href: import.meta.env.MODE === "ios"
+        ? (a.type === "investment" ? "/investments?account=" : "/transactions?account=") + a.id
+        : a.type === "investment" ? "/investments" : "/accounts",
       id: a.id,
       debt: ["credit", "loan"].includes(a.type),
     })),
@@ -130,7 +133,9 @@ export function NetWorthRoute() {
                 </p>
               </details>
             </div>
-            {closes.length ? (
+            {closes.length && import.meta.env.MODE === "ios" ? (
+              <Suspense><BalanceMonths closes={closes} showAll={showAll} /></Suspense>
+            ) : closes.length ? (
               <div className="overflow-auto">
                 <table className="fin-table">
                   <thead>

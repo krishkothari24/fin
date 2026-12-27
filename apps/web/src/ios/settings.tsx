@@ -9,7 +9,7 @@ import {
   Sparkles,
   UserRound,
 } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PhoneCopy } from "@/components/phone-copy";
 import { useAuth } from "@/hooks/use-auth";
@@ -25,6 +25,8 @@ export function DeviceSettings({ tab }: { tab: string }) {
   const { signOut, session } = useAuth();
   const { data: items } = useItems();
   const client = useQueryClient();
+  const [params] = useSearchParams();
+  const [restoring, setRestoring] = useState(params.get("action") === "open" || bank.needsRestore);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function run(fn: () => Promise<void>) {
@@ -60,12 +62,17 @@ export function DeviceSettings({ tab }: { tab: string }) {
   }
   if (tab === "index") {
     const options = [
-      ["dashboard", SlidersHorizontal, "Customize home", "Choose and reorder widgets"],
-      ["alerts", Bell, "Alerts", "Review items that need attention"],
-      ["assistant", Sparkles, "AI & memory", "Ask Fin and saved preferences"],
-      ["connected", Landmark, "Bank connections", "Manage Plaid connections and sync"],
-      ["restore", DatabaseBackup, "Backup & restore", "Save or open an encrypted copy"],
       ["profile", UserRound, "Profile", personal ? session?.user.email : "Sample data"],
+      [
+        "connected",
+        Landmark,
+        "Bank connections",
+        bank.needsRestore ? "Restore to resume sync" : bank.error ? "Check sync" : "",
+      ],
+      ["restore", DatabaseBackup, "Backup & restore"],
+      ["dashboard", SlidersHorizontal, "Customize home"],
+      ["alerts", Bell, "Alerts"],
+      ["assistant", Sparkles, "AI & memory"],
     ] as const;
     return (
       <>
@@ -79,7 +86,7 @@ export function DeviceSettings({ tab }: { tab: string }) {
                 </span>
                 <span className="min-w-0">
                   <b>{title}</b>
-                  <small className="truncate">{note}</small>
+                  {note && <small className="truncate">{note}</small>}
                 </span>
                 <ChevronRight size={17} />
               </Link>
@@ -87,9 +94,7 @@ export function DeviceSettings({ tab }: { tab: string }) {
         </div>
         <p className="settings-note">
           <CloudOff size={16} />
-          {personal
-            ? "Financial history is saved on this iPhone."
-            : "Your changes to sample data are temporary."}
+          {personal ? "Financial history is saved on this iPhone." : "Sample changes reset when you leave."}
         </p>
       </>
     );
@@ -117,8 +122,8 @@ export function DeviceSettings({ tab }: { tab: string }) {
       <div className="space-y-4">
         <Connected />
         {!!items?.length && (
-          <section className="panel grid gap-3 p-4">
-            <h2>Accounts on this iPhone</h2>
+          <details className="panel p-4">
+            <summary className="font-semibold">Manage saved accounts</summary>
             <p>Removing an institution erases its saved accounts and edits from this profile.</p>
             {items?.map((i) => (
               <div key={i.id} className="row gap-2 border-t pt-2">
@@ -129,23 +134,25 @@ export function DeviceSettings({ tab }: { tab: string }) {
                     {i.source === "plaid" ? "Linked" : "Manual"}
                   </p>
                 </div>
-                <button
-                  className="btn text-danger"
-                  disabled={busy || bank.busy || (i.source === "plaid" && bank.isLinked(i.institutionName))}
-                  onClick={() =>
-                    void run(async () => {
-                      if (!window.confirm("Erase this institution and all its activity from this iPhone?"))
-                        return;
-                      await api.delete("/items/" + i.id);
-                      await client.invalidateQueries();
-                    })
-                  }
-                >
-                  Remove
-                </button>
+                {!(i.source === "plaid" && bank.isLinked(i.institutionName)) && (
+                  <button
+                    className="btn text-danger"
+                    disabled={busy || bank.busy}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!window.confirm("Erase this institution and all its activity from this iPhone?"))
+                          return;
+                        await api.delete("/items/" + i.id);
+                        await client.invalidateQueries();
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
             ))}
-          </section>
+          </details>
         )}
         {status}
       </div>
@@ -153,28 +160,55 @@ export function DeviceSettings({ tab }: { tab: string }) {
   if (tab === "restore")
     return (
       <div className="grid gap-4">
-        {status}
-        <PhoneCopy workspace={workspace} />
-        <form className="panel grid gap-3 p-4" onSubmit={restore}>
-          <h2>Restore</h2>
-          <p>
-            Choose a .finphone file from a Mac or iPhone. Restore replaces accounts and transactions in this
-            profile and locks Fin. Save an encrypted copy of your current data first.
-          </p>
-          <input className="input w-full" aria-label="Fin backup" type="file" name="copy" required />
-          <input
-            className="input"
-            aria-label="Backup password for restore"
-            type="password"
-            name="password"
-            autoComplete="off"
-            required
-            placeholder="Backup password"
-          />
-          <button disabled={busy || bank.busy} className="btn">
-            Restore and lock
-          </button>
-        </form>
+        <div className="phone-segment backup-choice" role="group" aria-label="Backup action">
+          {["Save a copy", "Restore"].map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={restoring === !!i}
+              disabled={busy}
+              onClick={() => {
+                setMessage("");
+                setRestoring(!!i);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {restoring ? (
+          <form className="panel grid gap-4 p-4" onSubmit={restore}>
+            <h2>Restore a backup</h2>
+            <p>Choose a .finphone file from Files and enter the password you used to save it.</p>
+            <label>
+              Fin backup
+              <input className="input mt-1 w-full" type="file" name="copy" required />
+            </label>
+            <label>
+              Backup password
+              <input
+                className="input mt-1 w-full"
+                aria-label="Backup password for restore"
+                type="password"
+                name="password"
+                autoComplete="off"
+                required
+              />
+            </label>
+            <div className="restore-warning">
+              <strong>This replaces your data on this iPhone.</strong>
+              <p>
+                Save a copy first to keep your current accounts, history and edits. Fin locks after restoring.
+              </p>
+            </div>
+            {status}
+            <button disabled={busy || bank.busy} className="primary">
+              {busy ? "Opening backup…" : bank.busy ? "Waiting for sync…" : "Restore and lock"}
+            </button>
+          </form>
+        ) : (
+          <PhoneCopy workspace={workspace} />
+        )}
       </div>
     );
   return (
@@ -182,14 +216,8 @@ export function DeviceSettings({ tab }: { tab: string }) {
       <section className="panel grid gap-2 p-4">
         <h2>Fin account</h2>
         <p className="break-all">{session?.user.email}</p>
-        <p>
-          Fin locks when you leave or after five minutes of inactivity. Your history is excluded from iCloud
-          backups. Save a copy before changing phones or removing Fin.
-        </p>
-        <p>
-          Signing out keeps your history on this iPhone. Sign back in with the same Google account to see it
-          again.
-        </p>
+        <p>Fin locks when you leave or after five minutes of inactivity.</p>
+        <p>Sign back in with the same Google account to see your history on this iPhone.</p>
         <button className="btn" disabled={busy} onClick={signOut}>
           Lock Fin
         </button>
@@ -199,11 +227,16 @@ export function DeviceSettings({ tab }: { tab: string }) {
         {status}
       </section>
       <Link className="panel row p-4" to="/settings?tab=restore">
-        <span>Backup &amp; restore</span>
+        <span>
+          Backup &amp; restore
+          <small className="block mt-1">
+            History stays off iCloud. Save a copy before switching phones or deleting Fin.
+          </small>
+        </span>
         <ChevronRight size={17} />
       </Link>
-      <section className="panel grid gap-3 p-4">
-        <h2>Erase local data</h2>
+      <details className="panel p-4">
+        <summary className="text-danger font-semibold">Erase local data</summary>
         <p>
           Erases this profile’s accounts, activity and settings from this iPhone. Your bank connections and
           sign-in remain active. Save a backup before erasing. You’ll need it to restore your edits and resume
@@ -226,7 +259,7 @@ export function DeviceSettings({ tab }: { tab: string }) {
         >
           Erase this profile’s local data
         </button>
-      </section>
+      </details>
     </div>
   );
 }

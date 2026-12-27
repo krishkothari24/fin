@@ -23,6 +23,59 @@ final class FinUITests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+    // Only the built-in sample is opened. Keep real profiles out of screenshots.
+    @MainActor
+    func testDailyPhoneFlow() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.hasPrefix("Fin QA ") == true else {
+            throw XCTSkip("Use an isolated Fin QA simulator.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        app.launch()
+        let sample = app.buttons["Explore sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 15))
+        sample.tap()
+        XCTAssertTrue(app.staticTexts["Net cash flow"].firstMatch.waitForExistence(timeout: 35))
+        capture("Home")
+        app.links["Accounts"].firstMatch.tap()
+        XCTAssertTrue(app.links["Add or import"].firstMatch.waitForExistence(timeout: 12))
+        capture("Accounts")
+        app.links["Activity"].firstMatch.tap()
+        // WebKit exposes buttons with aria-haspopup or aria-pressed as distinct AX roles.
+        let elements = app.descendants(matching: .any)
+        let search = app.searchFields["Search transactions"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        let charge = elements.matching(NSPredicate(format: "label CONTAINS[c] %@", "Equinox")).firstMatch
+        if !charge.waitForExistence(timeout: 2) {
+            search.tap()
+            search.typeText("Equinox\n")
+        }
+        XCTAssertTrue(charge.waitForExistence(timeout: 8))
+        capture("Activity")
+        charge.tap()
+        let category = elements.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Category")).firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 8))
+        capture("Edit")
+        category.tap()
+        let entertainment = elements["Entertainment"].firstMatch
+        XCTAssertTrue(entertainment.waitForExistence(timeout: 8))
+        entertainment.tap()
+        let save = app.buttons["Save changes"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        save.tap()
+        XCTAssertTrue(elements.matching(NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@",
+                                                    "Equinox", "Entertainment")).firstMatch.waitForExistence(timeout: 8))
+        app.links["Cash flow"].firstMatch.tap()
+        XCTAssertTrue(elements["By category"].firstMatch.waitForExistence(timeout: 8))
+        capture("Cash flow")
+    }
+
     @MainActor
     private func unlockTestLedger(_ app: XCUIApplication) throws {
         let unlock = app.buttons["Unlock Fin"]

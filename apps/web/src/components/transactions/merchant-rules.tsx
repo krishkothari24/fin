@@ -27,7 +27,7 @@ export function MerchantRules() {
   return (
     <>
       <button type="button" className="btn max-sm:px-2.5" aria-label="Merchant rules" title="Merchant rules" onClick={() => setOpen(true)}>
-        <ListFilter size={16} /><span className="max-sm:hidden">Merchant rules</span>
+        <ListFilter size={16} />{import.meta.env.MODE === "ios" ? "Rules" : <span className="max-sm:hidden">Merchant rules</span>}
       </button>
       {open && (
         <Modal

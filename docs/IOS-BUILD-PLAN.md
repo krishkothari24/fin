@@ -13,17 +13,24 @@ The iPhone keeps financial history, balances, edits, budgets, investments and pr
 | Owner migration | All saved Plaid logins and their selected accounts were verified against Plaid, saved to Supabase Vault and matched to the confirmed Google profile. The Mac vault is closed. The encrypted backup was decrypted and compared before the signed-in simulator was restored. | Restore the latest encrypted backup to the physical iPhone. Preserve the source until recovery is verified. |
 | Financial parity | All 18 financial tables and per-account sync positions matched. An investment review tied on loss amount had inconsistent ordering. A stable tie-breaker brought all 25 report comparisons into agreement on the original transfer snapshot. | Verify real-world imports, offline use, edits, upgrades and recovery on a signed device. |
 | Live refresh | Every restored account committed a fresh update through Supabase with the Mac vault closed. Investment values now use the same numeric scales as the Mac. The refresh preserved all original transaction IDs, investment activity IDs and detail rows without duplicates. | Verify refresh and recovery on a physical iPhone. |
-| Interface | The simulator has the new Fin mark, onboarding, sample data, five tabs and a customizable Home screen. | Review usability in its own checkpoint below. |
+| Interface | Pro Max layout, direct search and editing, spending breakdown, balance history, refresh and restore paths. | Physical-device VoiceOver and first-time tester feedback. |
 | Distribution | The updated simulator app is installed. The unsigned arm64 iPhone Release build compiled with the production bundle ID. | Apple program, release signing, TestFlight, privacy and review. No upload or purchase has taken place. |
 
-## Separate checkpoint · Make Fin easier to use
+## UI checkpoint · Pro Max
 
-Start with how someone completes everyday tasks on a phone. Keep the warm visual direction and review the structure before changing colors.
+The walkthrough used fictional accounts. The existing signed-in simulator and live bank connections stayed separate.
 
-- [ ] Walk through first launch as a new user and as someone restoring an existing profile. Show one obvious next action for each. Keep the sample path easy to find and explain a restore before replacing data.
-- [ ] From Home, find a charge, correct its category, check monthly spending, inspect a balance change and refresh a bank. Record the steps, dead ends and repeated screens. Give frequent actions a direct route and move setup work into Settings.
-- [ ] Remove repeated explanations and faint gray paragraphs. Keep dates, amounts and sync problems legible in both themes. Show details on request and place recovery actions beside the issue.
-- [ ] Walk through the revised flows on a small screen and with larger text, VoiceOver and the keyboard open. Use disposable data. A first-time tester should be able to finish the common tasks without coaching.
+| Task | Friction in the previous build | Revised path |
+| --- | --- | --- |
+| Start or restore | Restoring opened the backup creation form first. | New users get one primary action. Returning owners go directly to **Restore a backup**. The form explains replacement before asking for confirmation. |
+| Correct a charge | Home sent the user to a single-item page with an expanded form. | **Home → Find** or **Recent activity → charge → Category → choose → Save changes**. The sheet closes on the original list. Merchant rules are opt-in. |
+| Inspect spending | The diagram came first and required extra navigation to see purchases. | **Cash flow → category** opens the matching charges. **Flow map** and **Trends** keep both charts available. |
+| Check balances | Releasing the chart lost the selected value. The monthly comparison required horizontal scrolling. | Tap or drag the chart to keep a date selected. Open **Net worth** and expand a month for the breakdown. |
+| Refresh | Connection setup and refresh shared a Settings page. | **Accounts → Refresh**. Check the saved sync time per bank. On failure use **Retry** or open connection details. |
+
+- [x] Check category changes, search, date selection, dark appearance, larger text and keyboard clearance with sample transactions.
+- [x] Exercise new and returning profiles with a simulated bank service and a disposable encrypted backup. Check an incorrect password, cancellation, confirmed restore and failed refresh recovery.
+- [ ] Confirm speech, focus order and the software keyboard on a physical Pro Max with VoiceOver enabled.
 
 ## iOS app and navigation
 

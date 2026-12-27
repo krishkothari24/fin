@@ -1,6 +1,6 @@
 import { useId, useState, type PointerEvent } from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
-import { Link } from "react-router";
+import { ArrowDownRight, ArrowUpRight, ChevronRight, X } from "lucide-react";
+import { Link, useLocation } from "react-router";
 import { useManualAssets, useNetWorth } from "@/lib/queries";
 import { currentDay, formatDate, money } from "@/lib/format";
 
@@ -8,7 +8,11 @@ import { chartRanges } from "./chart-ranges";
 type Point = { date: string; day: number; value: number; accounts: number };
 const day = (date: string) => Date.parse(date) / 86400000;
 const shortDate = (date: string) =>
-  new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  new Date(date).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 
 function History({ points, manual }: { points: Point[]; manual: boolean }) {
   const fill = useId();
@@ -42,9 +46,14 @@ function History({ points, manual }: { points: Point[]; manual: boolean }) {
     <>
       <div className="worth-caption">
         {selected ? (
-          <span>
-            {formatDate(selected.date)} · <b>{money(selected.value)}</b>
-          </span>
+          <>
+            <span>
+              {formatDate(selected.date)} · <b>{money(selected.value)}</b>
+            </span>
+            <button onClick={() => setCursor(undefined)} aria-label="Clear selected date">
+              <X size={16} />
+            </button>
+          </>
         ) : (
           <>
             <strong className={up ? "text-success" : "text-danger"}>
@@ -76,8 +85,7 @@ function History({ points, manual }: { points: Point[]; manual: boolean }) {
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) locate(e);
         }}
-        onLostPointerCapture={() => setCursor(undefined)}
-        onBlur={() => setCursor(undefined)}
+        onPointerCancel={() => setCursor(undefined)}
         onKeyDown={(e) => {
           const index = cursor ?? points.length - 1;
           if (e.key === "ArrowLeft" || e.key === "ArrowDown") setCursor(Math.max(0, index - 1));
@@ -131,8 +139,16 @@ export function Worth({
 }) {
   const { data, isError } = useNetWorth(true);
   const { data: manual } = useManualAssets();
-  const [range, setRange] = useState(expanded ? Infinity : defaultRangeDays);
+  const { state } = useLocation();
+  const [range, setRange] = useState<number>(expanded ? (state?.range ?? Infinity) : defaultRangeDays);
   const options = [...chartRanges(defaultRangeDays), { days: Infinity, short: "All", label: "All time" }];
+  if (!options.some((o) => o.days === range)) {
+    options.splice(options.length - 1, 0, {
+      days: range,
+      short: range + "D",
+      label: range + " days",
+    });
+  }
   const series = (data?.series ?? []).map((s) => ({
     date: s.date,
     day: day(s.date),
@@ -149,7 +165,7 @@ export function Worth({
         {expanded ? (
           "Current net worth"
         ) : (
-          <Link to="/net-worth">
+          <Link to="/net-worth" state={{ range }}>
             Net worth <ChevronRight size={17} />
           </Link>
         )}

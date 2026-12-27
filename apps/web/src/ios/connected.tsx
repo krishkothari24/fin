@@ -21,16 +21,16 @@ export function Connected() {
           <span>
             <Landmark size={21} aria-hidden />
           </span>
-          Connected through Plaid
+          Plaid
         </h2>
         <p>
-          {account.connections.length} existing connections. Fin syncs when you unlock and keeps your
-          financial history on this iPhone.
+          {account.connections.length} {account.connections.length === 1 ? "connection" : "connections"} ·
+          Syncs when you unlock
         </p>
         {bank.needsRestore ? (
           <>
-            <p>Restore your encrypted Fin backup to match these connections to your accounts.</p>
-            <Link className="primary" to="/settings?tab=restore">
+            <p>Open your Fin backup to resume sync. Your banks are already connected.</p>
+            <Link className="primary" to="/settings?tab=restore&action=open">
               Restore a backup
             </Link>
           </>
@@ -48,10 +48,7 @@ export function Connected() {
         </span>
         Plaid Sandbox
       </h2>
-      <p>
-        Test banks only. This iPhone saves your balances and transactions. Supabase keeps the encrypted bank
-        connection for syncing.
-      </p>
+      <p>Use test banks only. Never enter real bank credentials.</p>
       {account && (
         <>
           {!account.connections.some((c) => c.demo) && (
@@ -62,8 +59,7 @@ export function Connected() {
           <details>
             <summary className="cursor-pointer text-link">Choose a bank in Plaid Link</summary>
             <p className="my-2">
-              Choose First Platypus Bank. Use <code>user_good</code> and <code>pass_good</code>. Never enter
-              real bank credentials here.
+              Choose First Platypus Bank. Use <code>user_good</code> and <code>pass_good</code>.
             </p>
             <button disabled={busy} className="btn" onClick={() => void bank.connect("link")}>
               Open Plaid Link
