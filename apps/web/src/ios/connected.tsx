@@ -7,6 +7,39 @@ import { BankSyncPanel } from "./bank-sync";
 export function Connected() {
   const { bank } = useContext(DeviceContext)!;
   const { account, busy } = bank;
+  if (!account)
+    return (
+      <section className="panel phone-bank grid gap-3 p-4">
+        <h2>Bank connections</h2>
+        <BankSyncPanel bank={bank} />
+      </section>
+    );
+  if (account.realm === "production")
+    return (
+      <section className="panel phone-bank grid gap-3 p-4">
+        <h2>
+          <span>
+            <Landmark size={21} aria-hidden />
+          </span>
+          Connected through Plaid
+        </h2>
+        <p>
+          {account.connections.length} existing connections. Fin syncs when you unlock and keeps your
+          financial history on this iPhone.
+        </p>
+        {bank.needsRestore ? (
+          <>
+            <p>Restore your encrypted Fin backup to match these connections to your accounts.</p>
+            <Link className="primary" to="/settings?tab=restore">
+              Restore a backup
+            </Link>
+          </>
+        ) : (
+          <BankSyncPanel bank={bank} />
+        )}
+        {bank.needsRestore && bank.error && <p role="alert">{bank.error}</p>}
+      </section>
+    );
   return (
     <section className="panel phone-bank grid gap-3 p-4">
       <h2>

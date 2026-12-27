@@ -114,6 +114,7 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
         history:{start:day(60),end:day(1),transactions:[{id:"trade",accountId:investment.id,security,type:"buy",date:day(55),name:"Fixture trade",currency:"USD",amount:"82",quantity:"2",price:"41"}]}};
       let accounts=[account,investment,loan];
       const bridge={
+        owner:id(),
         serviceStatus:async()=>({connected}),
         service:async({action,payload})=>{
           const input=JSON.parse(payload);
@@ -194,6 +195,12 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
       const edit=txs.find(t=>t.id===pending.id);
       check(edit&&!edit.pending&&edit.note==="bank fixture"&&edit.tags.includes("food"),"pending to posted retains notes and tags");
       check((await get("/accounts")).find(a=>a.id===acc.id)?.currentBalance==="999999999999999.9999","precision after reopen");
+      check(JSON.parse(copy).owner===bridge.owner,"encrypted export is bound to the signed-in owner");
+      const otherOwner=JSON.stringify({...JSON.parse(copy),owner:id()});
+      const rev=saved.revision;
+      await rejects(()=>phone.replace(otherOwner),"reject a different user’s exported backup");
+      check(saved.revision===rev,"rejected cross-profile restore makes no native write");
+      await rejects(()=>start({...bridge,owner:id()}),"reject reopening a different user’s native data");
       const corrupt=JSON.parse(copy);
       corrupt.tables.accounts="[]";
       await rejects(()=>phone.replace(JSON.stringify(corrupt)),"corrupt restore rejected");

@@ -4,14 +4,20 @@ import type { AiRoute } from "@fin/shared";
 import { workspaceError, type BankSyncOutcome } from "./ledger";
 import type { DeviceBridge, Workspace } from "./contract";
 
-type Status = {
-  realm: "sandbox";
-  connections: { id: string; demo: boolean; removing: boolean }[];
-};
+type Status =
+  | {
+      realm: "sandbox";
+      connections: { id: string; demo: boolean; removing: boolean }[];
+    }
+  | {
+      realm: "production";
+      connections: { id: string; kind: "brokerage" | "bank" }[];
+    };
 
 export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
   const client = useQueryClient();
   const [account, setAccount] = useState<Status>();
+  const [needsRestore, setNeedsRestore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outcomes, setOutcomes] = useState<BankSyncOutcome[] | null>(null);
@@ -32,7 +38,11 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
 
   const refresh = useCallback(async () => {
     const next: Status = await service("status");
-    if (next.realm !== "sandbox") throw Error("Unexpected bank environment.");
+    if (
+      !["sandbox", "production"].includes(next.realm) ||
+      !Array.isArray(next.connections)
+    )
+      throw Error("Couldn’t verify bank connections.");
     setAccount(next);
     return next;
   }, [service]);
@@ -49,12 +59,29 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
           setOutcomes(null);
         }
         const status = await refresh();
-        if (
-          action === "disconnect" ||
-          !status.connections.some((c) => !c.removing)
-        )
-          return;
-        for (const wait of [0, 1500, 3000, 6000]) {
+        if (status.realm === "production") {
+          const items = (await workspace.request(
+            "GET",
+            "/items",
+            undefined,
+          )) as { id: string; source: string }[];
+          const existing = new Set(
+            items.filter((i) => i.source === "plaid").map((i) => i.id),
+          );
+          const missing = status.connections.some((c) => !existing.has(c.id));
+          setNeedsRestore(missing);
+          if (missing) return;
+        } else {
+          setNeedsRestore(false);
+          if (
+            action === "disconnect" ||
+            !status.connections.some((c) => !c.removing)
+          )
+            return;
+        }
+        for (const wait of status.realm === "production"
+          ? [0]
+          : [0, 1500, 3000, 6000]) {
           if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
           if (!mounted.current) return;
           const results = await workspace.sync();
@@ -94,6 +121,7 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
 
   return {
     account,
+    needsRestore,
     busy,
     error,
     outcomes,
@@ -103,6 +131,8 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
     disconnect: (id: string) => run("disconnect", id),
     isLinked: (name: string | null | undefined) =>
       !account ||
+      account.realm === "production" ||
+      !name?.startsWith("Plaid Sandbox · ") ||
       account.connections.some(
         (c) => name === "Plaid Sandbox · " + c.id.slice(-6),
       ),

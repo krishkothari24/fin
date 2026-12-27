@@ -22,7 +22,7 @@ interface FinLedger {
   shareFile(input: { name: string; content: string }): Promise<void>;
   unlock(): Promise<Unlock>;
   lock(scope: Scope): Promise<void>;
-  sandbox(
+  bank(
     input: Scope & { action: string; payload: string },
   ): Promise<{ payload: string }>;
   addListener(
@@ -39,11 +39,12 @@ export function workspaceError(error: unknown): string {
 
 // Capture one unlock for the lifetime of this in-memory workspace. Never give a
 // stale request the credentials of the person who signed in after it.
-export function personalBridge({ unlockID }: Unlock): DeviceBridge {
+export function personalBridge({ unlockID, owner }: Unlock): DeviceBridge {
   const unavailable = async (): Promise<never> => {
     throw Error("Mac pairing is disabled for signed-in profiles.");
   };
   return {
+    owner,
     readWorkspace: () => ledger.readWorkspace({ unlockID }),
     commitWorkspace: (input) => ledger.commitWorkspace({ ...input, unlockID }),
     serviceStatus: async () => ({
@@ -53,7 +54,7 @@ export function personalBridge({ unlockID }: Unlock): DeviceBridge {
       store: false,
       resume: false,
     }),
-    service: (input) => ledger.sandbox({ ...input, unlockID }),
+    service: (input) => ledger.bank({ ...input, unlockID }),
     relayBatch: unavailable,
     relayAccounts: unavailable,
   };

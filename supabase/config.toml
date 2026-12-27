@@ -2,3 +2,8 @@
 # The handler verifies the user bearer with Supabase Auth and checks the
 # active session in Postgres. The gateway's legacy HS256 verifier is unused.
 verify_jwt = false
+
+[functions.fin-live]
+# Auth is checked in the handler. One-time migration credentials are
+# server-issued, owner-bound and cannot be used to retrieve bank data.
+verify_jwt = false

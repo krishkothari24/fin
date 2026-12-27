@@ -14,7 +14,7 @@ const day=(str?:string|null)=>str?new Date(str):null;
 const account=z.object({id:z.uuid(),name:z.string().trim().min(1),balance:decimal.nullish()});
 export const remoteAccount=z.object({
   id:z.uuid(),name:z.string().trim().min(1),type:z.enum(["depository","credit","investment","loan"]),
-  institution:optional,subtype:optional,mask:optional,metadata:optional,connection:z.uuid().optional()
+  institution:optional,subtype:optional,mask:optional,metadata:optional,connection:z.uuid().optional(),requireExisting:z.boolean().optional()
 });
 type Remote=z.infer<typeof remoteAccount>;
 const entry=z.object({
@@ -51,6 +51,7 @@ function assert(ok:unknown):asserts ok { if(!ok)throw Error("Invalid account upd
 async function saveAccount(tx:DeviceDB,a:Remote,balance:string|null,partial:boolean,manual=false) {
   const meta=details.parse(JSON.parse(a.metadata??"{}"));
   const found=await tx.account.findUnique({where:{id:a.id},include:{item:true}});
+  if(a.requireExisting)assert(found && found.itemId===a.connection && found.subtype===(a.subtype??null));
   const source=manual?"import":"plaid";
   if(found)assert(found.item.source===source&&found.type===a.type&&found.item.userId===PERSONAL_ID&&found.currency==="USD");
   const checkedAt=new Date().toISOString();

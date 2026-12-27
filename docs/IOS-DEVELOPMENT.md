@@ -1,5 +1,7 @@
 # Fin for iPhone development
 
+See the [build plan](./IOS-BUILD-PLAN.md) for checkpoint status and the [TestFlight guide](./TESTFLIGHT.md) for enrollment, signing, backup recovery and external testers.
+
 ## iPhone interface
 
 Choose **Explore sample data** on the sign-in or unlock screen to preview Fin without using a bank connection. The sample resets when you leave. Home opens with net worth and cash flow for new profiles. Existing layouts keep their saved widget order and visibility.
@@ -28,7 +30,7 @@ Google's OAuth client continues to use the Supabase callback. The app-specific U
 - Every signed-in Supabase UUID has its own protected SQLite file under the project directory. Local financial records stay on that iPhone. The common internal profile ID in a portable backup is scoped to one file.
 - **Lock Fin** closes the account data, invalidates the unlock identifier and keeps the sign-in. The app also locks on backgrounding or after five minutes of inactivity. Previously signed-in users can open saved data offline with the device passcode.
 - **Sign out** in Profile, or **Sign out to switch accounts** on the lock screen, removes the local credentials, requests revocation for this device and retains that profile's data. On a shared phone sign out before handing it over. Anyone who can unlock the device can reopen the current signed-in profile.
-- Existing unassigned `personal.sqlite` data and the old device-wide Mac pairing are never adopted by the first Google user. Standalone sync is limited to Plaid Sandbox. Restoring a password-protected file is an explicit per-profile action.
+- Existing unassigned `personal.sqlite` data and the old device-wide Mac pairing are never adopted by the first Google user. The backend selects the bank environment for the verified user. Current backups and native saves carry the owner's Supabase UUID. A restore rejects a mismatched owner. Legacy exports without this tag require explicit file selection and decryption.
 - Accounts with a verified Supabase second factor are blocked pending native second-factor support. This is separate from Google's own two-step verification.
 
 ### Login smoke check
@@ -50,9 +52,9 @@ Use the owner's Apple Developer team, register the production App ID and the dev
 
 ## Standalone Plaid Sandbox
 
-In a personal profile, open **Accounts → Bank sync and connections → Connect test bank**. This creates a single Sandbox checking account through [Plaid's test API](https://plaid.com/docs/api/sandbox/#sandboxpublic_tokencreate). No Mac, pairing code, or real bank credentials are needed. The same profile reuses its active test connection. **Sync now** and unlocking refresh the saved balance and activity. Disconnect stops sync. Remove the saved account separately to erase its local data.
+With a new test profile, open **Accounts → Bank sync and connections → Connect test bank**. This creates a single Sandbox checking account through [Plaid's test API](https://plaid.com/docs/api/sandbox/#sandboxpublic_tokencreate). No Mac, pairing code, or real bank credentials are needed. The same profile reuses its active test connection. **Sync now** and unlocking refresh the saved balance and activity. Disconnect stops sync. Remove the saved account separately to erase its local data.
 
-For the native Link sheet, expand **Choose a bank in Plaid Link** and select **Open Plaid Link**. Use [Plaid’s Sandbox test credentials](https://plaid.com/docs/sandbox/test-credentials/) with First Platypus Bank. Institution OAuth and production transfers remain separate checkpoints. Do not connect an existing bank or restore a real backup for this check.
+For the native Link sheet, expand **Choose a bank in Plaid Link** and select **Open Plaid Link**. Use [Plaid’s Sandbox test credentials](https://plaid.com/docs/sandbox/test-credentials/) with First Platypus Bank. Institution OAuth and new Production links require separate setup. Do not connect an existing bank or restore a real backup for this check.
 
 ### Backend
 
@@ -60,11 +62,34 @@ The `fin-sandbox` function calls only the Sandbox host. It validates the bearer 
 
 The existing Fin project is configured. To reproduce in a separate project, apply the Sandbox migration, then use the dashboard's Vault editor to create `fin_sandbox_plaid_v1` with a JSON object containing the Sandbox `client_id` and `secret` fields. Never put the values in a migration, app settings, logs or source control. Leave `supabase/drafts` unapplied.
 
-Build the Edge bundle with `pnpm ios:sandbox` before deploying `fin-sandbox`. The generated `bank.js` is ignored. The function uses the platform's built-in Supabase URL, anonymous key and database URL. The handler validates the signed-in user itself because the gateway's legacy JWT verifier is disabled.
+Build both Edge bundles with `pnpm ios:sandbox` before deploying either function. Each generated `bank.js` is ignored. Deploy `fin-live` as well as `fin-sandbox` before using the current connected app. The function uses the platform's built-in Supabase URL, anonymous key and database URL. The handler validates the signed-in user itself because the gateway's legacy JWT verifier is disabled.
 
 ### Focused simulator check
 
 The isolated `testSandboxBank` and `testSandboxLinkSheet` UI tests use the same Debug-only QA flags as the login test. Supply two disposable, confirmed Supabase test users in the QA app's cache file `fin-sandbox-qa.json` as an array of two objects with `owner` (the user's UUID) and `access` (a short-lived access token). Keep this file out of the checkout. The tests substitute the Google callback and use the live Sandbox function. Use fresh profiles, disconnect the test bank, remove the fixture users and delete the cache file after the check. The regular app never reads this file.
+
+## Standalone sync for existing Plaid connections
+
+On unlock and **Sync now**, the native client checks the session through `fin-live`. The function verifies the Supabase access token and the active session, then chooses the environment from the authenticated owner. It returns the Sandbox route for a user without a completed transfer. A connection error leaves the phone's data intact. An outage cannot silently send a migrated user into a new test connection.
+
+- The private `fin_live` schema holds the owner, login references, an Item digest, import state, rate counters and references to encrypted grants in [Supabase Vault](https://supabase.com/docs/guides/database/vault). Phone roles have no direct table grants. Keep the Vault and database administrator roles tightly restricted.
+- The Production function supports existing accounts and read-only batches. It checks the original account selection, institution login and previously active product before reading. New links, exchanges, forced balance refreshes, disconnects and new product activation are absent from this path.
+- An Item is a bank login. One Item can contain several bank or investment accounts. The [Plaid Trial counter](https://plaid.com/docs/account/billing/) can include duplicate or previously removed Items. Use the saved grants and their selected account IDs to count the live transfer. Never create a replacement to reconcile a dashboard count.
+- The phone applies one account at a time. Its cursor, data and revision commit together. The device retains edits, transactions, investments and history. The function handles response data in memory. Failed account updates retain their prior checkpoint. Live sync requires the original local account IDs. A fresh phone should display **Restore a backup**.
+- On a replacement device follow [the owner restore steps](./TESTFLIGHT.md#5-install-on-your-iphone-first). Use the same Google profile. The original one-time transfer authorization is consumed. Do not rerun a bank migration to install another phone.
+
+### One-time operator transfer
+
+This path was built for an explicitly approved, existing Mac vault and an empty Google profile on an iPhone 17 simulator. It is separate from normal app startup. It never pairs the iPhone with the Mac.
+
+1. Verify the signed-in simulator profile against the confirmed Google identity and active Supabase session. Check for existing Sandbox or live connections. Obtain the number of saved Production Items independently of the number of selected accounts.
+2. Prepare a private, expiring import request outside the repository. The owner-only JSON file contains `project`, `owner`, `simulator`, `expected`, `expires` in Unix milliseconds and a local `proof` consisting of `fin-move-` followed by 32 random bytes in hexadecimal. Only the SHA-256 digest of the proof belongs in a matching unconsumed `fin_live.imports` row with the same owner, expected Item count and short expiry. Keep credentials and the proof out of command arguments, logs, SQL history and chat.
+3. From a private interactive Terminal run `node scripts/local.mjs --trial --to-ios /private/path/to/request.json`. Use the existing vault passphrase and create a separate backup password. The operator checks the empty destination, clones the stopped database inside the encrypted volume, upgrades only the clone and enforces the normal account isolation rules. The normal Mac server and sync worker stay off.
+4. The operator reads the personal financial tables under row security, preserves account cursors and compares the restored rows and reports. It encrypts a `.finphone` file, decrypts it for verification, and submits only existing credentials and their account mapping to the approved project. The server checks the full set before consuming the import authorization in one transaction. The simulator update refuses a changed revision or nonempty profile.
+5. Verify the private receipt, active counts and volume ejection. Remove the consumed local request. On a timeout check server state before considering another attempt. If the server committed but device installation failed, restore the verified backup in the app. Do not resubmit credentials or reconnect. Remove any unused authorization on cancellation.
+6. Unlock with the Mac trial closed. Verify every selected account saved a fresh checkpoint, the existing transaction details are present and identifiers remain unique. Keep private totals and bank identifiers outside version control.
+
+For a focused local backend check, build the Edge code with `pnpm ios:sandbox` and run `node --test tests/ios-existing.mjs`. It uses a private disposable database and fictional responses. It checks account selection, concurrent submission, replay, another user's access, per-account investment and bank batches, and revoked sessions.
 
 ## Build for Simulator
 
@@ -105,24 +130,9 @@ swiftc apps/web/ios/App/App/{BankSyncBatch,InvestmentSyncBatch,LedgerStore}.swif
 
 The Xcode project uses marketing version `0.1.0` and build number `1`. Increment **Current Project Version** for each App Store Connect upload. The shared scheme archives the Release configuration. Release signing and capabilities depend on the registered app and its team.
 
-## Owner checklist for later
+## Remaining release work
 
-
-- **Apple Developer**. Review individual and organization enrollment, then sign in with the owner’s Apple Account. An individual membership displays the owner’s legal name as the seller. Apple verifies the legal entity and authority to represent it for organization enrollment. If a membership is needed, the owner completes Apple’s verification, agreement, and purchase. The Team ID is listed under Membership Details after enrollment. [Apple enrollment](https://developer.apple.com/help/account/membership/program-enrollment) · [Apple account and Team ID](https://developer.apple.com/help/account/basics/account-landing-page)
-- **App Store Connect**. Register the bundle IDs and create the production app record under the chosen team. Complete Apple’s paid applications agreement, banking, and tax details for paid Ask Fin. Invite the small TestFlight group when the pilot is ready. [Apple account roles](https://developer.apple.com/help/account/access/roles/)
-- **Plaid**. Use Fin’s existing integration and account. Set up the iOS redirect and associated domain once the app ID and domain are finalized. Confirm any account-side requirements when enabling live connections for the pilot. The Mac verification gives the baseline for account selection, sync, and reconnection. [Mac Plaid review](./PLAID-INTEGRATION-REVIEW.md) · [Plaid trial instructions](./PLAID-TRIAL.md)
-- **OpenAI and Ask Fin**. Confirm the project and billing account when the server-side integration is ready. Choose the pilot price and allowance after estimating request costs. Keep provider credentials in the deployment secret store.
-- **Device and backup policy**. Provide a physical iPhone for signing, Face ID or passcode, file picker, and recovery tests. Decide how phone replacement should work after testing both backup options.
-
-## Remaining implementation
-
-- Port splits, merchant rules, transfers, reconciliation, statement balances, and the remaining finance views against the on-device ledger.
-- Add native Link for new connections and an independent mobile auth, connection, and revocation service for the standalone relay. Port linked statement reconciliation and the remaining Plaid products.
-- Port investment returns and allocation targets, net-worth history, goals, recurring bills, forecasts, and the remaining reports.
-- Add protected export and restore, local reset, and account deletion. Implement local Ask Fin queries, the opt-in cloud path, usage metering, and StoreKit entitlements.
-
-## Remaining device checks
-
-- Verify cold start, text sizing, focus order, VoiceOver, dark mode, rotation, and the safe areas on physical iPhones.
-- Compare backup exclusion and protected iCloud device backup during a real replacement or restore before choosing a ledger backup policy.
-- Verify signing, upgrade, Universal Links, and Plaid return flows against the registered production bundle ID.
+- Use the [Apple and TestFlight checklist](./TESTFLIGHT.md) for signing, native Apple login, review access, privacy, account deletion and a physical iPhone restore.
+- Before offering additional real connections, implement institution OAuth, reauthorization, revocation and lost-device recovery. Check supported products, capacity and pricing. Keep Sandbox available to other beta users.
+- Walk through sign-in, backup recovery, edits, sync, accessibility, offline operation and upgrades on a physical device. Compare results after restoring the encrypted copy to a clean install.
+- Keep the current local Ask Fin route available offline. Cloud models, usage billing and StoreKit are separate future features. They are outside the scope of the initial free test.

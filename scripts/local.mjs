@@ -37,6 +37,15 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 process.umask(0o077);
+// A one-shot transfer needs the existing vault and isolated database only.
+// Never run migrations on the source, launch Fin, start its worker or seed data.
+let phoneJob;
+if (process.argv[2] === "--trial" && process.argv[3] === "--to-ios") {
+  if (process.argv.length !== 5) throw Error("Supply the private transfer request file.");
+  const { prepareTransfer } = await import("./ios-transfer.mjs");
+  phoneJob = await prepareTransfer(resolve(process.argv[4]));
+  process.argv.splice(3);
+}
 // Statement arguments are data, never launcher switches. Finish PDF work
 // before unlocking a real vault, without starting the app or loading Plaid.
 let statementJob;
@@ -103,7 +112,7 @@ function reportDependencies(result) {
 }
 if (trial && !trialCheck) {
   const state = await control(stop ? "stop" : "details");
-  if (statementJob && state) throw Error("Close Fin and let the trial vault eject before importing.");
+  if ((statementJob || phoneJob) && state) throw Error("Close Fin and let the trial vault eject before importing.");
   if (stop || process.argv.includes("--status") || state) {
     console.log(state ?? "The Plaid trial is stopped.");
     process.exit(0);
@@ -111,7 +120,11 @@ if (trial && !trialCheck) {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw Error("Start the Plaid trial in a private interactive Terminal.");
   // Never run a network check for status, stop, or a disposable trial.
-  if (statementJob) {
+  if (phoneJob) {
+    requirePrivate(trialRoot, true);
+    requirePrivate(resolve(trialRoot, "Fin.asif"));
+    console.log("Fin · Transfer existing bank connections. No new bank sign-in is needed.");
+  } else if (statementJob) {
     console.log(
       "Fin · Offline statement " +
         (statementJob.options.apply ? "import" : "preview") +
@@ -136,10 +149,12 @@ if (!test && process.argv.includes("--status")) {
   );
   process.exit(0);
 }
-const data = resolve(home, "postgres");
-if (statementJob) {
+let data = resolve(home, "postgres");
+let transferCopy;
+if (statementJob || phoneJob) {
   requirePrivate(data, true);
   for (const key of ["db-key", "runtime-key"]) requirePrivate(resolve(home, key));
+  if (phoneJob) requirePrivate(resolve(home, "encryption-key"));
   if (!databaseVersion(home)) throw Error("This import needs an existing trial database.");
 }
 const activeCluster = () =>
@@ -229,7 +244,7 @@ function secret(name) {
 }
 const password = secret("db-key");
 const runtime = secret("runtime-key");
-const worker = trial && !statementJob ? secret("worker-key") : "";
+const worker = trial && !statementJob && !phoneJob ? secret("worker-key") : "";
 const db = "@127.0.0.1:" + pgPort + "/postgres";
 const requestedModel = process.env.OLLAMA_MODEL;
 const portableModel = (requestedModel ? [requestedModel] : ["qwen3.5:9b", "qwen3:4b-instruct"]).find(
@@ -410,6 +425,10 @@ function shutdown() {
   if (ollama?.exitCode === null) ollama.kill();
   if (listener?.listening) listener.close();
   stopDatabase();
+  if (transferCopy) {
+    transferCopy.close();
+    transferCopy = undefined;
+  }
   const ejected = vault?.close();
   stopRequest?.end(
     ejected === false ? "Fin stopped. The trial volume is still mounted. Check Terminal." : "Fin stopped.",
@@ -488,7 +507,17 @@ try {
     listener.listen(socketPath);
     await once(listener, "listening");
   }
-  if (!stop && !upgrade && !(await available(port)))
+  if (phoneJob) {
+    // Older vaults may predate the latest row policies and report columns.
+    // Start a complete, private, disposable clone inside the encrypted volume.
+    // The source must be stopped. Never migrate the user's database.
+    if (activeCluster() || existsSync(resolve(data, "postmaster.pid")))
+      throw Error("Close the existing Fin workspace first.");
+    const { cloneTrial } = await import("./ios-transfer.mjs");
+    transferCopy = cloneTrial(home);
+    data = transferCopy.path;
+  }
+  if (!stop && !upgrade && !phoneJob && !(await available(port)))
     throw Error(
       "Port " + port + " is in use. Close the other server or run pnpm local:stop in its checkout.",
     );
@@ -505,7 +534,7 @@ try {
     console.log("Fin is stopped.");
     process.exit(0);
   }
-  if (build && !statementJob) {
+  if (build && !statementJob && !phoneJob) {
     if (trial) console.log("Building the private app and checking the database…");
     run("pnpm", ["api:build"], trial ? { env: trialEnv(), stdio: "ignore" } : {});
     // A running local workspace can continue serving its original hashed chunks.
@@ -561,6 +590,16 @@ try {
     ]);
     pgStarted = true;
     verifyCluster(false);
+  }
+  if (phoneJob) {
+    try {
+      await phoneJob({home, url:env.DATABASE_URL, encryptionKey:env.ENCRYPTION_KEY, clone:transferCopy, direct:env.DIRECT_URL});
+    } catch {
+      console.error("Transfer stopped. See the last checkpoint above. Your Mac data is unchanged.");
+      process.exitCode = 1;
+    }
+    shutdown();
+    process.exit(process.exitCode ?? 0);
   }
   if (statementJob) {
     const result = spawnSync(process.execPath, ["apps/api/dist/local/statement-import.js"], {

@@ -42,7 +42,22 @@ const startOptions = [
 function FirstAccount() {
   const { bank } = useContext(DeviceContext)!;
   const linked = !!bank.account?.connections.length;
-  const ready = !!bank.account && !linked;
+  const ready = bank.account?.realm === "sandbox" && !linked;
+  const live = bank.account?.realm === "production";
+  if (live)
+    return (
+      <section className="panel first-bank">
+        <img src={cards} width="210" height="130" alt="" />
+        <h1>Restore your Fin backup</h1>
+        <p>
+          Your {bank.account?.connections.length} bank connections are saved. Open your encrypted .finphone
+          file to bring your history and edits to this iPhone. You won’t need to link again.
+        </p>
+        <Link to="/settings?tab=restore" className="fin-key">
+          Restore a backup <ArrowRight size={19} />
+        </Link>
+      </section>
+    );
   return (
     <div className="first-day">
       <section className="panel first-bank">
@@ -51,11 +66,13 @@ function FirstAccount() {
         <p>
           {linked
             ? "Check your sync status to bring in your balances and transactions."
-            : "Try Fin with a test bank in Plaid Sandbox. No real bank details needed."}
+            : ready
+              ? "Try Fin with a test bank in Plaid Sandbox. No real bank details needed."
+              : "Check your bank connections or restore an encrypted backup."}
         </p>
         {ready || (bank.busy && !linked) ? (
           <button className="fin-key" disabled={bank.busy} onClick={() => void bank.connect("demo")}>
-            {bank.busy ? "Checking Plaid Sandbox…" : "Connect test bank"} <ArrowRight size={19} />
+            {bank.busy ? "Checking connections…" : "Connect test bank"} <ArrowRight size={19} />
           </button>
         ) : (
           <Link to="/settings?tab=connected" className="fin-key">

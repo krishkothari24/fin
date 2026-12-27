@@ -14,7 +14,7 @@ export interface History {
 
 /** Stateless reader shared with the phone relay. No database or stored credentials. */
 export class InvestmentReader {
-  constructor(protected readonly plaid: PlaidService) {}
+  constructor(protected readonly plaid: Pick<PlaidService, "trial" | "investmentsHoldings" | "investmentsTransactions">) {}
   async readHoldings(token: string, pins?: PinnedAccount[], assertActive?: () => void) {
     const ids = pins?.map((a) => a.plaidAccountId);
     assertActive?.();

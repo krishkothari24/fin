@@ -63,7 +63,7 @@ export function DeviceSettings({ tab }: { tab: string }) {
       ["dashboard", SlidersHorizontal, "Customize home", "Choose and reorder widgets"],
       ["alerts", Bell, "Alerts", "Review items that need attention"],
       ["assistant", Sparkles, "AI & memory", "Ask Fin and saved preferences"],
-      ["connected", Landmark, "Bank connections", "Manage Plaid Sandbox and sync"],
+      ["connected", Landmark, "Bank connections", "Manage Plaid connections and sync"],
       ["restore", DatabaseBackup, "Backup & restore", "Save or open an encrypted copy"],
       ["profile", UserRound, "Profile", personal ? session?.user.email : "Sample data"],
     ] as const;
@@ -125,7 +125,8 @@ export function DeviceSettings({ tab }: { tab: string }) {
                 <div>
                   {i.institutionName ?? "Account"}
                   <p className="muted">
-                    {i.accounts} accounts · {i.source === "plaid" ? "Linked" : "Manual"}
+                    {i.accounts} {i.accounts === 1 ? "account" : "accounts"} ·{" "}
+                    {i.source === "plaid" ? "Linked" : "Manual"}
                   </p>
                 </div>
                 <button
@@ -204,9 +205,9 @@ export function DeviceSettings({ tab }: { tab: string }) {
       <section className="panel grid gap-3 p-4">
         <h2>Erase local data</h2>
         <p>
-          Erases only this profile’s local accounts, activity and settings. Connected test banks sync again
-          when you unlock. Disconnect them first to keep this profile empty. Other profiles, your Google
-          sign-in and exported files are unchanged.
+          Erases this profile’s accounts, activity and settings from this iPhone. Your bank connections and
+          sign-in remain active. Save a backup before erasing. You’ll need it to restore your edits and resume
+          sync for accounts transferred from your Mac.
         </p>
         <button
           className="btn text-danger"

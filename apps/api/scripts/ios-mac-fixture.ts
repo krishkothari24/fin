@@ -9,7 +9,7 @@ import {PrismaClient} from "@prisma/client";
 import {PERSONAL_ID,SAMPLE_ID} from "../src/local/identity";
 import {seed} from "../src/local/sample";
 import {deviceCopy} from "../src/local/device-copy";
-import {today,monthOf} from "../src/calendar";
+import { parityPaths } from "./ios-parity-paths";
 import {PrismaService} from "../src/prisma/prisma.service";
 import {router} from "../mobile/router";
 
@@ -49,16 +49,7 @@ async function fixture(){
       });
       const copy=await mac.withUserContext(PERSONAL_ID,()=>deviceCopy(mac,PERSONAL_ID));
       assert.doesNotMatch(JSON.stringify(copy),/NEVER-EXPORT|SECRET-CURSOR|fixture-private|NEIGHBOUR/);
-      const month=monthOf(today(),-1);
-      const start=month+"-01";
-      const end=today();
-      const routes=["/accounts","/dashboard/config","/alerts","/transactions/merchant-rules","/manual-assets","/goals",
-        "/aggregations/net-worth?series=true","/aggregations/report?month="+month,"/aggregations/review?month="+month,
-        "/transactions/monthly-close?month="+month,"/transactions/statement?month="+month,"/transactions/transfer-review?month="+month,
-        "/aggregations/spending?startDate="+start+"&endDate="+end,"/aggregations/cash-flow?startDate="+start+"&endDate="+end,
-        "/budgets?month="+month,"/liabilities","/recurring","/recurring/payments","/recurring/cash-forecast",
-        "/investments/transactions","/investments/holdings","/investments/review","/investments/performance?start="+start+"&end="+end,
-        "/advisor/memory","/advisor/review"];
+      const routes=parityPaths();
       const calls=router(mac,PERSONAL_ID,{turn:async()=>undefined});
       const expected:Record<string,unknown>={};
       for(const path of routes){

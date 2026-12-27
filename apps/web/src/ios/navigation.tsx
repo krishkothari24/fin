@@ -85,7 +85,7 @@ function TopBar() {
   const canGoBack = !tabs.some(([, path]) => path === pathname) || (pathname === "/transactions" && !!search);
   const sandbox =
     personal &&
-    (bank.account?.connections.length ||
+    ((bank.account?.realm === "sandbox" && bank.account.connections.length) ||
       items.data?.some((i) => i.institutionName?.startsWith("Plaid Sandbox · ")));
   return (
     <header className="phone-header">
@@ -103,6 +103,15 @@ function TopBar() {
       {!canGoBack && !!sandbox && (
         <Link className="phone-mode" to="/settings?tab=connected">
           Sandbox
+        </Link>
+      )}
+      {!canGoBack && personal && bank.account?.realm === "production" && (
+        <Link className="phone-mode" to="/settings?tab=connected">
+          {bank.busy
+            ? "Syncing…"
+            : bank.error || bank.needsRestore || bank.outcomes?.some((r) => r.state !== "ready")
+              ? "Check sync"
+              : "Live"}
         </Link>
       )}
       <div className="phone-tools">

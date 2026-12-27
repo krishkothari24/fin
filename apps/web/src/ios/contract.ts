@@ -1,6 +1,7 @@
 import type {AiRoute,FrontierModel} from "@fin/shared";
 export type ServiceState={configured:boolean;bound:boolean;connected:boolean;store:boolean;resume:boolean};
 export interface DeviceBridge {
+  owner?: string;
   serviceStatus():Promise<ServiceState>;
   service(input:{action:string;payload:string}):Promise<{payload:string}>;
   relayAccounts():Promise<{accounts:unknown[]}>;

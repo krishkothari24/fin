@@ -1,15 +1,16 @@
 // Build the same transaction reader and device wire format for the Edge runtime.
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const version = (name) =>
   JSON.parse(
     readFileSync("apps/api/node_modules/" + name + "/package.json", "utf8"),
   ).version;
-await build({
-  entryPoints: ["apps/api/mobile/sandbox.ts"],
-  outfile: "supabase/functions/fin-sandbox/bank.js",
+for (const target of ["sandbox", "live"]) await build({
+  entryPoints: [`apps/api/mobile/${target}.ts`],
+  outfile: `supabase/functions/fin-${target}/bank.js`,
   bundle: true,
   platform: "node",
   target: "es2022",
@@ -19,6 +20,8 @@ await build({
     {
       name: "edge-runtime",
       setup(build) {
+        // Only the trial account classifier is needed. Avoid Node-only imports from the full CJS package.
+        build.onResolve({filter: /^@fin\/shared$/}, () => ({path: resolve("packages/shared/src/trial.ts")}));
         build.onResolve({ filter: /^(postgres|zod)$/ }, ({ path }) => ({
           path: "npm:" + path + "@" + version(path),
           external: true,

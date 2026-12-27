@@ -1,19 +1,29 @@
 # Fin for iPhone
 
-Fin is an iPhone app. The phone stores financial history, balances, edits, budgets, investments and preferences. Standalone bank sync works with Plaid Sandbox while the Mac is off. [Development notes](./IOS-DEVELOPMENT.md)
+The iPhone keeps financial history, balances, edits, budgets, investments and preferences. Supabase handles Google sign-in, bank connection ownership and encrypted credentials. A sync passes through the server. The phone saves the results. Replacing a phone requires an encrypted export.
 
-## Checkpoint · 26 December 2026
+[Apple Developer and TestFlight guide](./TESTFLIGHT.md) · [Development notes](./IOS-DEVELOPMENT.md)
 
-- **Working locally** — The iPhone simulator runs the shared finance screens, sample data and a separate personal workspace with device authentication and local storage. A password-protected Mac export can restore history and edits on the phone. A synthetic transfer matched 25 Mac queries. The export excludes Plaid access tokens.
-- **Bank transfer draft** — The local transfer code checks the six existing Plaid Items and original account IDs together. Two focused tests with fake data passed, including rejection of changed accounts and the wrong owner. The API type check passed. No real connection has been moved, removed or recreated. The device-wide Mac pairing is disabled for signed-in profiles to protect account isolation.
-- **Login checkpoint** — The Google sign-in screen is installed on the iPhone 17 simulator. Google and new signups are enabled in the existing Fin Supabase project. The app uses the system authentication sheet, PKCE and a device-only Keychain session. Each Supabase user has a separate local database. Sign out before switching users on the same phone.
-- **Isolation verified with test identities** — The simulator saved different accounts and balances, signed out between users, reopened both profiles and confirmed each could see only its own data. The test used simulated Google and Supabase responses with real Keychain, passcode and SQLite operations.
-- **Google sign-in verified** — [Fin’s Supabase settings](https://supabase.com/dashboard/project/mzpnqhqgclmqddktbcvf/auth/url-configuration) allow the exact Debug and Release return URLs. Existing web settings are unchanged. After the owner completed Google sign-in on the iPhone simulator, Supabase recorded a confirmed Google identity and an active session from the iOS app. Both callback URLs also passed a cancellation check. See [login setup](./IOS-DEVELOPMENT.md). Apple remains disabled.
-- **Standalone Plaid Sandbox verified** — The iPhone simulator linked a test checking account through Fin’s Supabase function. After two refreshes its local database held one $110 balance and 18 distinct transactions. A second signed-in test user had an empty profile and could neither sync nor disconnect the first user’s bank. The native Plaid Link sheet opened and the app locked on backgrounding. The full connection test used Plaid’s one-tap Sandbox API. Interactive bank authorization and production OAuth remain unverified. The six existing connections and Mac export were untouched.
-- **iPhone interface verified in Simulator** — Fin now has a sail icon, illustrated sign-in and unlock screens, a first-account guide, a customizable Home screen and five navigation tabs. The walkthrough used test profiles and sample accounts. A separate layout check covered 17 routes in small portrait, dark portrait and landscape. Physical-device and full accessibility checks remain open. See [the UI walkthrough](./IOS-DEVELOPMENT.md#iphone-interface).
-- **Later checkpoints** — With explicit owner approval, transfer the six existing Items and privately restore the Mac export, then verify counts and edits before retiring the Mac. Confirm signing, provider configuration, privacy disclosures and device behavior before TestFlight. No upload or paid setup has occurred.
+## Checkpoint status · 27 December 2026
 
-The release checklist below describes the target. The checkpoint above records what has been verified.
+| Area | Verified | Still open |
+| --- | --- | --- |
+| Login | Google sign-in on the iPhone 17 simulator with Supabase, a device-only Keychain session and a separate SQLite file per user. Two test profiles retained different records across sign-out and reopening. | Apple sign-in, account deletion and physical-device testing. |
+| Standalone Sandbox | The simulator linked a test bank, refreshed twice without duplicates and denied a second user access. The native Link sheet opened. | Full institution OAuth on a real phone. New profiles stay in Sandbox. |
+| Owner migration | All saved Plaid logins and their selected accounts were verified against Plaid, saved to Supabase Vault and matched to the confirmed Google profile. The Mac vault is closed. The encrypted backup was decrypted and compared before the signed-in simulator was restored. | Restore the latest encrypted backup to the physical iPhone. Preserve the source until recovery is verified. |
+| Financial parity | All 18 financial tables and per-account sync positions matched. An investment review tied on loss amount had inconsistent ordering. A stable tie-breaker brought all 25 report comparisons into agreement on the original transfer snapshot. | Verify real-world imports, offline use, edits, upgrades and recovery on a signed device. |
+| Live refresh | The production service read existing Plaid connections with the Mac vault closed. The app saved all bank and credit account updates and part of the investment refresh. | Verify the remaining investment accounts after the decimal precision fix. |
+| Interface | The simulator has the new Fin mark, onboarding, sample data, five tabs and a customizable Home screen. | Review usability in its own checkpoint below. |
+| Distribution | The updated simulator app is installed. The unsigned arm64 iPhone Release build compiled with the production bundle ID. | Apple program, release signing, TestFlight, privacy and review. No upload or purchase has taken place. |
+
+## Separate checkpoint · Make Fin easier to use
+
+Start with how someone completes everyday tasks on a phone. Keep the warm visual direction and review the structure before changing colors.
+
+- [ ] Walk through first launch as a new user and as someone restoring an existing profile. Show one obvious next action for each. Keep the sample path easy to find and explain a restore before replacing data.
+- [ ] From Home, find a charge, correct its category, check monthly spending, inspect a balance change and refresh a bank. Record the steps, dead ends and repeated screens. Give frequent actions a direct route and move setup work into Settings.
+- [ ] Remove repeated explanations and faint gray paragraphs. Keep dates, amounts and sync problems legible in both themes. Show details on request and place recovery actions beside the issue.
+- [ ] Walk through the revised flows on a small screen and with larger text, VoiceOver and the keyboard open. Use disposable data. A first-time tester should be able to finish the common tasks without coaching.
 
 ## iOS app and navigation
 
@@ -27,31 +37,38 @@ The release checklist below describes the target. The checkpoint above records w
 
 ## Device storage and financial features
 
-- [ ] Map the Postgres schema and Prisma-backed queries to a versioned SQLite schema and on-device queries. Reuse portable calculation logic and port server-bound operations with fixture comparisons. Keep sample and personal data isolated.
-- [ ] Move accounts, transaction history, balances, categories, notes, tags, splits, merchant rules, and user edits into the device ledger. Preserve transaction deduplication, currency and precision rules, and transfer handling.
+- [x] Persist versioned financial snapshots in protected SQLite storage. Use the shared finance services with an in-memory PostgreSQL engine on the phone and compare against Mac queries.
+- [x] Transfer accounts, transactions, balances, categories, notes, tags, splits, merchant rules and edits with exact decimal precision. Preserve pending-to-posted edits and check retries.
 - [x] Port the current Overview, monthly cash flow and category spending, budgets, manual assets and liabilities, and current net worth.
-- [ ] Port forecasts, goals, bills and subscriptions, alerts, linked liability details, and net-worth history. Reconcile monthly reports and close checks against source statements.
+- [x] Run forecasts, goals, payments, alerts, linked liability reports, net-worth history, spending and monthly close locally.
+- [ ] Reconcile calculations against live statements on the physical phone.
 - [x] Add CSV, OFX, and QFX imports into manual accounts with preview, account mapping, duplicate detection, and atomic writes.
-- [ ] Port linked-account statement reconciliation and validate transfer of an existing Mac workspace to iPhone.
+- [x] Port linked-account statement imports, duplicate checks, transfer review and reconciliation. Restore the Mac workspace in the signed-in simulator.
 - [x] Port investment positions, activity, and available tax lots through the development relay.
-- [ ] Port investment returns, target allocations, and portfolio analysis. Validate live brokerage sync, product access, costs, and reconciliation before the pilot.
-- [ ] Implement schema migrations, interrupted-write recovery, and reliable upgrades. Decide whether the database is excluded from iCloud backups, and verify the behavior on a device. Build a protected export and tested restore path for phone replacement.
-- [ ] Add an on-device reset and account-deletion flow. Explain how device loss or uninstall affects local data and how users can disconnect a bank afterward.
+- [x] Run investment returns, target allocations and portfolio analysis on-device.
+- [ ] Reconcile live brokerage history and tax lots on a physical iPhone.
+- [x] Support password-protected export, owner-bound restore, revision checks, rollback, legacy upgrade and local reset. The app marks the profile directory as excluded from iCloud backup.
+- [ ] Verify device replacement, backup exclusion and interruption during an upgrade on a real iPhone.
+- [ ] Add account deletion, revocation and recovery after loss or uninstall.
 
 ## Backend and Plaid
 
 - [ ] Inventory which current endpoints remain relevant. Keep authentication, connection management, AI, and usage or purchase records on the backend. Keep financial queries and reports on the phone.
-- [ ] Implement sign-up, sign-in, recovery, sign-out, session revocation, and account deletion. Store app credentials in Keychain. Verify authenticated ownership on every connection, usage, and entitlement request. Keep invite-only beta access configurable.
-- [ ] Isolate Sandbox and Production configuration. Register the iOS app and Universal Links with Plaid, integrate native LinkKit, and verify institution OAuth, cancellation, token exchange, and relinking. Confirm approved products, institutions, and applicable pricing before using real connections.
+- [x] Support Google signup, sign-in, sign-out, device authentication, offline reopening and server-side session checks.
+- [ ] Add native Apple sign-in, recovery and account deletion. Confirm the beta access policy.
+- [x] Separate Sandbox links from a read-only service for migrated Production Items. Select the service on the authenticated backend.
+- [ ] Register iOS Universal Links with Plaid and test new production Link sessions, cancellation, exchange, account selection and update mode. Confirm approved institutions, products and pricing before expanding real access.
 - [x] Implement initial sync, sync on open, and manual refresh through the Mac development relay. Apply bank deltas, removals, and cursors atomically, preserve edits when pending transactions post, and replace investment activity only for complete windows.
-- [ ] Verify retry, relink, and interrupted-sync recovery against live institutions on a physical iPhone. Integrate the same sync behavior with the standalone relay.
-- [ ] Store Plaid access tokens encrypted on the backend. Stream financial payloads to the authorized phone. Verify that response caching, queue storage, logs, crash reports, analytics, and support tooling never persist raw financial payloads.
+- [ ] Verify retry, relink and interrupted-sync recovery against live institutions on a physical iPhone.
+- [x] Protect connection grants in Supabase Vault, check the active user and session, and send account-scoped updates to the device.
+- [ ] Audit logging, caching, crash diagnostics, analytics and support access for accidental retention.
 - [ ] Implement disconnect and account deletion through Plaid and Fin, including retry and reconciliation when revocation fails. Give users a recovery path if their phone or local database is gone.
 - [ ] Decide whether later versions need background refresh. If added, use the agreed webhook and job model, and verify sync behavior under iOS background limits without creating a central transaction store.
 
 ## Ask Fin, usage, and payments
 
-- [ ] Run financial lookups and calculations against the local ledger. Keep built-in analysis available offline, and verify the AI path proposes scoped, read-only queries and displays supporting records on the device.
+- [x] Keep built-in Ask Fin lookups and calculations on-device. Verify offline answers with supporting records.
+- [ ] Verify scoped read-only planning before enabling any hosted model.
 - [ ] Add explicit OpenAI opt-in and controls for shared context. Keep the API key server-side, send the minimum needed, and document prompt handling and provider retention. Validate structured model output before executing any local query.
 - [ ] Extend existing per-user spend reservations into durable usage records with model, token counts, estimated cost, and request identifiers. Make retries idempotent, handle timeouts and reconciliation, and retain usage metadata without storing prompts or financial content.
 - [ ] Set plan allowances and limits for users and the whole service. Expose remaining usage, handle exhausted allowances, and prevent concurrent requests from overspending. Reconcile recorded usage against provider invoices.
@@ -84,4 +101,4 @@ The release checklist below describes the target. The checkpoint above records w
 
 Monarch says it stores customer financial data in US-based data centers, encrypts it at rest and in transit, controls employee access, and has completed a SOC 2 Type 2 audit. Monarch uses financial data providers to connect accounts and says it does not see or store bank login credentials. Its AI providers operate under zero-data-retention agreements, while Monarch stores AI conversations by default. Its privacy policy describes retention after account closure and provides a separate path to request deletion of personal information. [Monarch security](https://www.monarch.com/security), [SOC 2 announcement](https://www.monarch.com/blog/announcing-our-soc2-compliance), [AI in Monarch](https://help.monarch.com/hc/en-us/articles/37526856682260-AI-in-Monarch), [Account deletion](https://help.monarch.com/hc/en-us/articles/4412388754708-Delete-a-Monarch-Account)
 
-Fin’s proposed design keeps the permanent financial ledger on the phone. The relay still processes financial data, and retained Plaid tokens still grant access to linked accounts. Protecting those credentials, restricting access, and making consent and deletion clear are part of the product. Standard OpenAI API terms differ from Monarch’s reported provider agreements. Verify applicable retention settings before making any promise about AI data retention. [Plaid iOS Link](https://plaid.com/docs/link/ios/), [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
+Fin keeps the financial history on each phone. The relay still processes financial data, and retained Plaid tokens still grant access to linked accounts. Protecting those credentials, restricting access, and making consent and deletion clear are part of the product. Standard OpenAI API terms differ from Monarch’s reported provider agreements. Verify applicable retention settings before making any promise about AI data retention. [Plaid iOS Link](https://plaid.com/docs/link/ios/), [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)

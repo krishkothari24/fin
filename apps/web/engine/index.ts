@@ -21,6 +21,17 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
   let revision=0;
   let tail=Promise.resolve();
   const teardown=async()=>{await client.$disconnect();await pg.close()};
+  // Both native saves and portable backups follow the same profile. Legacy
+  // Mac exports have no owner tag and require deliberate file selection.
+  async function ownedSnapshot(tx:DeviceDB){
+    const payload=await snapshot(tx,uid);
+    return bridge?.owner?JSON.stringify({...JSON.parse(payload),owner:bridge.owner}):payload;
+  }
+  function checkOwner(payload:string){
+    const owner=JSON.parse(payload).owner;
+    if(owner!==undefined && owner!==bridge?.owner)
+      throw new InputError("Sign in with the Fin profile that made this backup.");
+  }
   const active=()=>{if(closed)throw new InputError("Unlock Fin again.")};
   const options={timeout:90000,maxWait:10000};
   function enqueue<T>(run:()=>Promise<T>) {
@@ -44,7 +55,7 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
     return client.$transaction(async tx=>{
       const value=await run(tx);
       if(bridge) {
-        const payload=await snapshot(tx,uid);
+        const payload=await ownedSnapshot(tx);
         active();
         revision=(await bridge.commitWorkspace({revision,payload})).revision;
       }
@@ -63,7 +74,10 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
       const saved=await bridge.readWorkspace();
       revision=saved.revision;
       stage="restore";
-      if(saved.payload)await client.$transaction(tx=>restore(tx,saved.payload!,value=>{stage=value}),options);
+      if(saved.payload){
+        checkOwner(saved.payload);
+        await client.$transaction(tx=>restore(tx,saved.payload!,value=>{stage=value}),options);
+      }
       else await write(async tx=>{await tx.profile.create({data:{id:uid}});if(saved.legacy)await migrate(tx,saved.legacy)});
     }
   }catch(e){
@@ -97,6 +111,12 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
         active();
         const a=remoteAccount.parse(account);
         try{
+          if(a.requireExisting) {
+            const local=await enqueue(()=>client.account.findUnique({where:{id:a.id},include:{item:true}}));
+            if(!local||local.itemId!==a.connection||local.item.userId!==uid||local.item.source!=="plaid"||local.type!==a.type||local.subtype!==(a.subtype??null))
+              throw new InputError("Restore your Fin backup first.");
+            a.name=local.name;
+          }
           const cursor=await enqueue(()=>checkpoint(client,a));
           if(remote!==!!a.connection)throw new Error("Account source mismatch.");
           const raw=a.type==="loan"?{state:"ready"}:JSON.parse((remote
@@ -116,9 +136,10 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
       }
       return results;
     },
-    backup:()=>enqueue(()=>snapshot(client,uid)),
+    backup:()=>enqueue(()=>ownedSnapshot(client)),
     replace:(payload)=>enqueue(()=>write(async tx=>{
       if(!bridge)throw new InputError("Open your personal workspace.");
+      checkOwner(payload);
       await tx.$executeRaw`TRUNCATE profiles,securities CASCADE`;
       await restore(tx,payload);
     })),

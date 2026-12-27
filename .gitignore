@@ -44,3 +44,4 @@ Fin-Mac-Preview.zip
 # Supabase CLI state and generated shared sync code
 /supabase/.temp/
 /supabase/functions/fin-sandbox/bank.js
+/supabase/functions/fin-live/bank.js

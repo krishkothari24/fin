@@ -177,6 +177,7 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
     private var window: UIWindow?
     private var changing = false
     private var epoch = UUID()
+    private var bankRoute: (owner: UUID, live: Bool)?
 
     init(_ config: FinLoginConfiguration) { self.config = config }
 
@@ -281,22 +282,43 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
 
     // The only destination for bank calls is this build's own Supabase project.
     // Nothing in the WebView can supply a URL, a bearer or an account owner.
-    func sandbox(_ input: [String: Any], owner: UUID, active: () throws -> Void) async throws -> Data {
+    func bank(_ input: [String: Any], owner: UUID, active: () throws -> Void) async throws -> Data {
         let version = epoch
         let identity = try await identityForUnlock()
         try active()
         guard identity.owner == owner, let credentials = try vault.load(), credentials.identity.owner == owner,
               credentials.expires > Date(), version == epoch else { throw LoginFailure.invalidSession }
-        var project = config.project
-        var access = credentials.access
         #if FIN_LOGIN_FIXTURES && DEBUG && targetEnvironment(simulator)
         guard let fixture = try LoginFixture.sandbox(owner) else {
             return Data(#"{"realm":"sandbox","connections":[]}"#.utf8)
         }
-        project = fixture.project
-        access = fixture.access
+        return try await bankRequest(input, live: false, project: fixture.project, access: fixture.access,
+                                     version: version, active: active)
+        #else
+        guard let action = input["action"] as? String else { throw LoginFailure.configuration }
+        // Only the authenticated server selects the realm. An outage must not
+        // route a migrated profile to a test bank.
+        if action == "status" {
+            bankRoute = nil
+            let data = try await bankRequest(input, live: true, project: config.project,
+                                             access: credentials.access, version: version, active: active)
+            struct Status: Decodable { let realm: String }
+            let realm = try JSONDecoder().decode(Status.self, from: data).realm
+            guard realm == "production" || realm == "sandbox" else { throw LoginFailure.unavailable }
+            bankRoute = (owner, realm == "production")
+            if realm == "production" { return data }
+        }
+        guard let route = bankRoute, route.owner == owner,
+              !route.live || ["accounts", "batch"].contains(action) else { throw LoginFailure.unavailable }
+        return try await bankRequest(input, live: route.live, project: config.project,
+                                     access: credentials.access, version: version, active: active)
         #endif
-        guard let url = URL(string: "https://\(project).supabase.co/functions/v1/fin-sandbox") else {
+    }
+
+    private func bankRequest(_ input: [String: Any], live: Bool, project: String, access: String,
+                             version: UUID, active: () throws -> Void) async throws -> Data {
+        let endpoint = live ? "fin-live" : "fin-sandbox"
+        guard let url = URL(string: "https://\(project).supabase.co/functions/v1/\(endpoint)") else {
             throw LoginFailure.configuration
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 100)
@@ -319,7 +341,7 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
         switch http.statusCode {
         case 200: return data
         case 401, 403: throw LoginFailure.invalidSession
-        case 409: throw MobileError.expired
+        case 409 where !live: throw MobileError.expired
         case 429: throw MobileError.busy
         default: throw LoginFailure.unavailable
         }
@@ -329,6 +351,7 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
         let saved = try vault.load()
         try vault.remove()
         epoch = UUID()
+        bankRoute = nil
         browser?.cancel()
         guard let saved else { return }
         // Always clear local credentials immediately, even when offline. Only

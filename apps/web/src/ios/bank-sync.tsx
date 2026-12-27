@@ -9,14 +9,10 @@ const outcomeText: Record<BankSyncOutcome["state"], string> = {
   error: "Sync failed. Try again.",
 };
 
-export function BankSyncPanel({
-  bank,
-}: {
-  bank: ReturnType<typeof useBankSync>;
-}) {
+export function BankSyncPanel({ bank }: { bank: ReturnType<typeof useBankSync> }) {
   return (
     <>
-      {bank.busy && <p role="status">Checking Plaid Sandbox…</p>}
+      {bank.busy && <p role="status">Syncing your accounts…</p>}
       {bank.error && (
         <p role="alert" className="text-danger">
           {bank.error}
@@ -27,18 +23,19 @@ export function BankSyncPanel({
           {bank.outcomes.map((result, i) => (
             <li key={i} className="flex flex-wrap justify-between gap-2">
               <span>{result.name}</span>
-              <span>{outcomeText[result.state]}</span>
+              <span>
+                {result.state === "reconnect" && bank.account?.realm === "production"
+                  ? "Bank authorization needs attention. Keep this connection."
+                  : outcomeText[result.state]}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      {(!bank.account || bank.account.connections.some((c) => !c.removing)) && (
-        <button
-          type="button"
-          disabled={bank.busy}
-          className="btn"
-          onClick={() => void bank.sync()}
-        >
+      {(!bank.account ||
+        bank.account.realm === "production" ||
+        bank.account.connections.some((c) => !c.removing)) && (
+        <button type="button" disabled={bank.busy} className="btn" onClick={() => void bank.sync()}>
           {bank.account ? "Sync now" : "Retry connection"}
         </button>
       )}

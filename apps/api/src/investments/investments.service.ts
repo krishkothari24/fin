@@ -31,9 +31,15 @@ export class InvestmentsService {
       this.prisma.account.findMany({
         where: { type: "investment", item: { userId } },
         include: { item: { select: { institutionName: true } } },
-        orderBy: { name: "asc" },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
-      this.prisma.holding.findMany({ where: { account: { item: { userId } } }, include: { security: true } }),
+      this.prisma.holding.findMany({
+        where: { account: { item: { userId } } },
+        include: { security: true },
+        // Stable input keeps equal losses in the same order after a restore
+        // or a refresh that recreates the holdings with different row IDs.
+        orderBy: [{ accountId: "asc" }, { securityId: "asc" }],
+      }),
       this.prisma.investmentTransaction.findMany({
         where: { removedAt: null, account: { item: { userId } } },
         include: { security: true },
@@ -57,7 +63,11 @@ export class InvestmentsService {
     const rows = await this.prisma.holding.findMany({
       where: { account: { isHidden: false, item: { userId } } },
       include: { security: true },
-      orderBy: { institutionValue: { sort: "desc", nulls: "last" } },
+      orderBy: [
+        { institutionValue: { sort: "desc", nulls: "last" } },
+        { accountId: "asc" },
+        { securityId: "asc" },
+      ],
     });
 
     const holdings = rows.map(toHoldingDto);

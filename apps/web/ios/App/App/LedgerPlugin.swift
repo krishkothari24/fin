@@ -11,7 +11,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "loginStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signInWithGoogle", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "sandbox", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bank", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unlock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readWorkspace", returnType: CAPPluginReturnPromise),
@@ -162,7 +162,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         return store
     }
 
-    @objc func sandbox(_ call: CAPPluginCall) {
+    @objc func bank(_ call: CAPPluginCall) {
         Task { @MainActor in
             guard let login, let owner = self.owner,
                   let action = call.getString("action"),
@@ -176,7 +176,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
             input["action"] = action
             do {
                 try active()
-                var data = try await login.sandbox(input, owner: owner, active: active)
+                var data = try await login.bank(input, owner: owner, active: active)
                 if action == "link" {
                     struct Link: Decodable { let linkToken: String }
                     let token = try JSONDecoder().decode(Link.self, from: data).linkToken
@@ -186,7 +186,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
                     defer { if self.link === link { self.link = nil } }
                     let result = try await link.open(token: token, from: view)
                     try active()
-                    data = try await login.sandbox(["action": "exchange", "linkToken": token, "publicToken": result],
+                    data = try await login.bank(["action": "exchange", "linkToken": token, "publicToken": result],
                                                    owner: owner, active: active)
                 }
                 try active()
@@ -200,7 +200,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
             } catch MobileError.busy {
                 call.reject("Wait a minute and sync again.", "BUSY")
             } catch {
-                call.reject("Couldn’t reach Plaid Sandbox. Check your connection and try again.", "UNAVAILABLE")
+                call.reject("Couldn’t sync your bank connections. Check your connection and try again.", "UNAVAILABLE")
             }
         }
     }
