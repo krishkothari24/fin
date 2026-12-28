@@ -150,7 +150,9 @@ export function ResultCard({
           Open contribution scenario →
         </Link>
       )}
-      {describe && <p className="mt-1 text-[11px] text-text-muted">{describe}</p>}
+      {describe && !(import.meta.env.MODE === "ios" && step.detail?.includes(describe)) && (
+        <p className="mt-1 text-[11px] text-text-muted">{describe}</p>
+      )}
     </div>
   );
 }
@@ -202,7 +204,27 @@ function RouteReceipt({ receipt: r }: { receipt: AiReceipt }) {
     </div>
   );
 }
-export function ResultSteps({ result }: { result: ChatAnswer }) {
+function reportName({ plan }: ChatAnswer) {
+  const labels: Partial<Record<typeof plan.tool, string>> = {
+    overview: "Cash flow",
+    worth: "Net worth",
+    spending: "Spending",
+    income: "Income",
+    transactions: "Transactions",
+    balances: "Balances",
+    bills: "Upcoming bills",
+    goals: "Goals",
+    budgets: "Budgets",
+    holdings: "Holdings",
+    performance: "Investment returns",
+    activity: "Investment activity",
+    allocation: "Portfolio mix",
+  };
+  const category = plan.focus ?? plan.category?.replaceAll("_", " ").toLowerCase();
+  return plan.term ?? (category ? category[0].toUpperCase() + category.slice(1) : labels[plan.tool]);
+}
+
+export function ResultSteps({ result, requested }: { result: ChatAnswer; requested?: boolean }) {
   const steps = [result, ...(result.steps ?? [])];
   const summary = result.synthesis;
   const calculations = (
@@ -237,6 +259,17 @@ export function ResultSteps({ result }: { result: ChatAnswer }) {
   );
   return (
     <>
+      {requested && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-accent">
+          {result.engine === "Apple Intelligence" ? (
+            <>
+              <span>{reportName(result)}</span> · <span>Interpreted with Apple Intelligence</span>
+            </>
+          ) : (
+            "Built-in answer"
+          )}
+        </div>
+      )}
       {result.narrative ? (
         <>
           <p className="mb-3 whitespace-pre-wrap text-[15px] leading-relaxed [overflow-wrap:anywhere]">
@@ -254,9 +287,11 @@ export function ResultSteps({ result }: { result: ChatAnswer }) {
       ) : (
         calculations
       )}
-      <div className="text-[11px] text-text-muted">
-        {result.engine} · {steps.map((s) => s.plan.tool).join(" + ")} · Read only
-      </div>
+      {(import.meta.env.MODE !== "ios" || result.routing) && (
+        <div className="text-[11px] text-text-muted">
+          {result.engine} · {steps.map((s) => s.plan.tool).join(" + ")} · Read only
+        </div>
+      )}
       {result.routing && <RouteReceipt receipt={result.routing} />}
     </>
   );

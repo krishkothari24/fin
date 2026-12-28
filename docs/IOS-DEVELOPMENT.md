@@ -14,6 +14,16 @@ Choose **Explore sample data** on the sign-in or unlock screen to preview Fin wi
 
 After `pnpm ios:sync`, use `node --test --test-name-pattern='Pro Max sample' tests/ios-device.mjs` for the bundled large-text flow. For a native walkthrough on an isolated Pro Max simulator named with the prefix `Fin QA `, choose the **App** scheme and run `FinUITests/testDailyPhoneFlow`. This opens the built-in sample and captures five screens. The existing login fixture test is separate.
 
+## Ask Fin on device
+
+On a compatible iPhone running iOS 26 or newer with Apple Intelligence ready, **Ask Fin** and **Portfolio chat** use Apple’s on-device model for ambiguous questions. Direct lookups keep the built-in path. Select **Built-in only** to disable model assistance for the chat. **How it works** shows availability without leaving the conversation.
+
+The model receives the current question and scope. Each call starts a fresh session. Fin checks the suggested report against a fixed list and accepts merchant names only when they appear in the question. Fin computes amounts and selects evidence inside the active workspace. Locking cancels the native task. A refusal, timeout, invalid suggestion or unavailable model falls back locally. No hosted model or user API key is needed.
+
+After `pnpm ios:sync`, run `node --test --test-name-pattern='Ask Fin on iPhone' tests/ios-device.mjs` for sample report parity, scope, follow-up and failure checks. Prefix that command with `FIN_IOS_MODEL_CHECK=1` on a Mac with Apple Intelligence ready to replace the fixed suggestions with actual output from the app’s Swift interpreter. This exercises the phone engine with fictional questions. The iOS 27.2 simulator rejects model inference, so `FinUITests/testAskFinOnDevice` checks the built-in path in an isolated Fin QA simulator.
+
+On a physical phone, choose **Explore sample data** and ask “Did I come out ahead last month?” Look for **Interpreted with Apple Intelligence** and compare the result with “Show my cash flow last month.” Repeat in airplane mode and check that **Built-in only** still answers direct questions. Model versions and interpretations can vary by OS.
+
 ## Google login and profile isolation
 
 The native app uses the existing Fin Supabase project for Google sign-in. The system authentication sheet returns a one-time code to the originating app. The app exchanges the code with PKCE, stores the resulting session in the device-only Keychain and uses device authentication before opening any personal data.

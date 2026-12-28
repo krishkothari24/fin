@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Welcome } from "./welcome";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { AuthContext } from "@/hooks/use-auth";
 import { ToastProvider } from "@/providers/toast-provider";
 import { setDeviceRequest } from "@/lib/api";
@@ -15,11 +15,18 @@ type Session = { workspace: Workspace; bridge: DeviceBridge|null; identity?: Unl
 
 function DeviceWorkspace({ session, signOutAccount }: { session:Session; signOutAccount:()=>Promise<void> }) {
   const bank=useBankSync(session.workspace,session.bridge);
+  const availability = useQuery({
+    queryKey: ["ask-fin", "availability"],
+    enabled: Capacitor.getPlatform() === "ios",
+    queryFn: async () => (await ledger.askStatus()).status,
+    staleTime: 0,
+  });
+  const questionModel = availability.data ?? "unavailable";
   const erase=async()=>{
     if(!session.identity)throw Error("Unlock your accounts first.");
     await ledger.resetWorkspace({unlockID:session.identity.unlockID});
   };
-  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,bank,signOutAccount,erase}}>
+  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,questionModel,bank,signOutAccount,erase}}>
     <ToastProvider><Fin /></ToastProvider>
   </DeviceContext.Provider>;
 }
@@ -91,7 +98,11 @@ export function App() {
       const {start}=await import("fin-device");
       if(generation.current!==current)return;
       const bridge=identity?personalBridge(identity):null;
-      const workspace=await start(bridge);
+      const access = identity ? { unlockID: identity.unlockID } : { sample: true as const };
+      const workspace = await start(
+        bridge,
+        native ? (question, scope) => ledger.interpretQuestion({ ...access, question, scope }) : undefined,
+      );
       if(generation.current!==current){workspace.close();return;}
       const client=new QueryClient({defaultOptions:{
         queries:{retry:false,networkMode:"always",staleTime:15000},

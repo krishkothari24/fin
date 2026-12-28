@@ -24,6 +24,7 @@
 		AA0000000000000000000003 /* BankSyncBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000103 /* BankSyncBatch.swift */; };
 		AA0000000000000000000004 /* BankRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000104 /* BankRelay.swift */; };
 		AA0000000000000000000005 /* InvestmentSyncBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000105 /* InvestmentSyncBatch.swift */; };
+		AA0000000000000000000006 /* FinQuestionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000106 /* FinQuestionModel.swift */; };
 		BB0000000000000000000001 /* LinkKit in Frameworks */ = {isa = PBXBuildFile; productRef = BB0000000000000000000002 /* LinkKit */; };
 		BE20B484250DCCCE6C3134E3 /* MobileRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE858A645DF073FF692DC10 /* MobileRelay.swift */; };
 		D15686DCD3DE4F80B4BBE4EF /* FinLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80F9D5A127E5776663E08C9 /* FinLogin.swift */; };
@@ -61,6 +62,7 @@
 		AA0000000000000000000103 /* BankSyncBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankSyncBatch.swift; sourceTree = "<group>"; };
 		AA0000000000000000000104 /* BankRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankRelay.swift; sourceTree = "<group>"; };
 		AA0000000000000000000105 /* InvestmentSyncBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentSyncBatch.swift; sourceTree = "<group>"; };
+		AA0000000000000000000106 /* FinQuestionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinQuestionModel.swift; sourceTree = "<group>"; };
 		C80F9D5A127E5776663E08C9 /* FinLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FinLogin.swift; sourceTree = "<group>"; };
 		CD3C433608A84F072F79253D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		F10046E0121413027DC2A345 /* FinUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FinUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -119,6 +121,7 @@
 				AA0000000000000000000102 /* LedgerPlugin.swift */,
 				AA0000000000000000000104 /* BankRelay.swift */,
 				AA0000000000000000000105 /* InvestmentSyncBatch.swift */,
+				AA0000000000000000000106 /* FinQuestionModel.swift */,
 				AA0000000000000000000103 /* BankSyncBatch.swift */,
 				AA0000000000000000000101 /* LedgerStore.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -274,6 +277,7 @@
 				AA0000000000000000000002 /* LedgerPlugin.swift in Sources */,
 				AA0000000000000000000004 /* BankRelay.swift in Sources */,
 				AA0000000000000000000005 /* InvestmentSyncBatch.swift in Sources */,
+				AA0000000000000000000006 /* FinQuestionModel.swift in Sources */,
 				AA0000000000000000000003 /* BankSyncBatch.swift in Sources */,
 				AA0000000000000000000001 /* LedgerStore.swift in Sources */,
 				BE20B484250DCCCE6C3134E3 /* MobileRelay.swift in Sources */,

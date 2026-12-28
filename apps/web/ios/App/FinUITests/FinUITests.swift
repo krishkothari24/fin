@@ -23,6 +23,39 @@ final class FinUITests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+    @MainActor
+    func testAskFinOnDevice() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.hasPrefix("Fin QA ") == true else {
+            throw XCTSkip("Use an isolated Fin QA simulator.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let sample = app.buttons["Explore sample data"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 15))
+        sample.tap()
+        let ask = app.links["Ask Fin"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 35))
+        ask.tap()
+        let fallback = app.buttons["What did I spend on groceries this month?"].firstMatch
+        XCTAssertTrue(fallback.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Built-in answers"].firstMatch.exists)
+        let start = XCTAttachment(screenshot: app.screenshot())
+        start.name = "Ask"
+        start.lifetime = .keepAlways
+        add(start)
+        fallback.tap()
+        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "groceries spending")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 12), app.debugDescription)
+        let send = app.buttons["Send question"].firstMatch
+        XCTAssertTrue(send.exists)
+        XCTAssertLessThanOrEqual(send.frame.maxY, app.links["Accounts"].firstMatch.frame.minY)
+        let end = XCTAttachment(screenshot: app.screenshot())
+        end.name = "Answer"
+        end.lifetime = .keepAlways
+        add(end)
+    }
+
     // Only the built-in sample is opened. Keep real profiles out of screenshots.
     @MainActor
     func testDailyPhoneFlow() throws {

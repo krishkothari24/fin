@@ -397,6 +397,22 @@ textarea {
 .phone-content[data-route="/"] {
   padding-top: 7px;
 }
+/* Fit the chat to the space left by the native safe areas and tab bar.
+   The transcript scrolls independently while the composer stays in view. */
+.phone-content:has(> .ask-page) {
+  height: 100%;
+  padding-bottom: 12px;
+}
+.phone-content > .ask-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.phone-content .ask-page .ask-chat {
+  min-height: 300px;
+  max-height: none;
+  flex: 1 1 0;
+}
 .phone-loading {
   height: 12rem;
   display: grid;

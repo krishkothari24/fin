@@ -706,6 +706,7 @@ export interface PortfolioReview {
 }
 
 export type ChatScope = "finance" | "portfolio";
+export type OnDeviceClassifier = (question: string, scope: ChatScope) => Promise<unknown>;
 export const tools = [
   "overall",
   "alerts",

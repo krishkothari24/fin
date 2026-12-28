@@ -31,6 +31,7 @@ export function useAiDevice() {
     personal,
     query,
     phoneRoute: phone?.bank.route,
+    questionModel: phone?.questionModel,
     status: personal || !isLocal ? query.data : undefined,
     update: (status: AiDeviceStatus) => client.setQueryData(queryKey, status),
     refresh: () => client.invalidateQueries({ queryKey }),

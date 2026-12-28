@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import type { ChatScope, ChatAnswer, AiMode } from "@fin/shared";
 import { api } from "@/lib/api";
+import { Modal } from "@/components/ui/dialog";
+import { AskInfo } from "@/ios/ask-info";
 
 const prompts = {
   finance: [
@@ -36,21 +38,38 @@ const prompts = {
     "How did my investments perform last month?",
   ],
 };
-type Turn = { question: string; result?: ChatAnswer; error?: string };
-export function AskRoute() {
+function phonePrompts(portfolio: boolean, assist: boolean) {
+  if (portfolio)
+    return [
+      assist ? "Was my portfolio up or down last month?" : "How did my investments perform last month?",
+      "How concentrated is my portfolio?",
+      "Show my dividend income",
+      "What are my largest holdings?",
+    ];
+  return [
+    "How am I doing this month?",
+    assist ? "Did I come out ahead last month?" : "What did I spend on groceries this month?",
+    "Which bills are due?",
+    "Show purchases over $100 last month",
+  ];
+}
+
+type Turn = { question: string; assist?: boolean; result?: ChatAnswer; error?: string };
+export function AskRoute({ scope = "finance" }: { scope?: ChatScope }) {
+  const portfolio = scope === "portfolio";
   const [params] = useSearchParams();
   const { state } = useLocation();
   return (
-    <div className="mx-auto max-w-[850px]">
+    <div className="ask-page mx-auto max-w-[850px]">
       <div className="heading">
-        <h1>Ask Fin</h1>
-        <Link className="btn" to="/investments?tab=ask">
+        <h1>{portfolio ? "Portfolio chat" : "Ask Fin"}</h1>
+        <Link className="btn" to={portfolio ? "/investments" : "/investments?tab=ask"}>
           <ChartNoAxesCombined size={16} />
-          Portfolio chat
+          {portfolio ? "Holdings" : "Portfolio chat"}
         </Link>
       </div>
       <Chat
-        scope="finance"
+        scope={scope}
         initial={typeof state?.question === "string" ? state.question : (params.get("q") ?? "")}
       />
     </div>
@@ -61,7 +80,12 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   const { session } = useAuth();
   const memory = useMemory();
   const device = useAiDevice();
-  const config = device.phoneRoute ? {...device.phoneRoute,shareMetrics:false} : device.status;
+  const phone = !!device.questionModel;
+  const [showInfo, setShowInfo] = useState(false);
+  const [builtInOnly, setBuiltInOnly] = useState(false);
+  const canAssist = device.questionModel === "available" && !device.phoneRoute;
+  const assist = canAssist && !builtInOnly;
+  const config = device.phoneRoute ? { ...device.phoneRoute, shareMetrics: false } : device.status;
   const [selected, select] = useState<AiMode | null>(null);
   const modes: AiMode[] =
     config?.mode === "auto"
@@ -89,7 +113,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   }, [turns, busy]);
   async function ask(text: string) {
     if (!text.trim() || busy) return;
-    const next = { question: text.trim() };
+    const next = { question: text.trim(), assist };
     setQuestion("");
     setBusy(true);
     setTurns((prev) => [...prev, next]);
@@ -98,7 +122,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
         .flatMap((t) => (t.result && t.result.plan.tool !== "help" ? [t.result.plan] : []))
         .slice(-6);
       const result = await api.post<ChatAnswer>("/advisor", {
-        ...next,
+        question: next.question,
         scope,
         previous: last?.plan,
         history,
@@ -112,6 +136,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
               }))
           : undefined,
         route,
+        ...(assist ? { onDevice: true } : {}),
       });
       if (route) void device.refresh();
       setTurns((prev) => [...prev.slice(-40, -1), { ...next, result }]);
@@ -123,8 +148,8 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   }
   return (
     <section
-      className="panel mx-auto flex min-h-[460px] max-w-[850px] flex-col max-lg:max-h-[calc(100dvh-210px)]"
-      style={{ height: portfolio ? "calc(100dvh - 225px)" : "calc(100dvh - 165px)" }}
+      className="ask-chat panel mx-auto flex min-h-[460px] w-full max-w-[850px] flex-col max-lg:max-h-[calc(100dvh-210px)]"
+      style={phone ? undefined : { height: portfolio ? "calc(100dvh - 225px)" : "calc(100dvh - 165px)" }}
     >
       {editing && (
         <MemoryDialog
@@ -170,7 +195,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
               </div>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
-              {prompts[scope].map((t) => (
+              {(phone ? phonePrompts(portfolio, assist) : prompts[scope]).map((t) => (
                 <button
                   className="row rounded-xl border bg-track p-3 text-left hover:border-accent/50"
                   key={t}
@@ -183,7 +208,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             </div>
           </div>
         ) : (
-          turns.map(({ question: q, result: r, error }, i) => (
+          turns.map(({ question: q, result: r, error, assist: requested }, i) => (
             <div
               className="mb-5 grid min-w-0 grid-cols-1 gap-4 scroll-mt-4"
               key={i}
@@ -194,7 +219,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
               </div>
               {r && (
                 <div className="min-w-0 max-w-[680px]">
-                  <ResultSteps result={r} />
+                  <ResultSteps result={r} requested={requested} />
                   <div className="mt-2 flex flex-wrap gap-3">
                     {r.pendingPreference && (
                       <button className="btn" type="button" onClick={() => setEditing(r.pendingPreference)}>
@@ -232,7 +257,20 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
       </div>
       <div className="border-t px-3 pb-3 pt-2 sm:px-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-          {modes.length > 1 ? (
+          {canAssist ? (
+            <select
+              aria-label="Question interpretation for this chat"
+              className="min-h-9 max-w-[62%] rounded-lg border bg-bg px-2 text-[13px] font-medium"
+              value={builtInOnly ? "built-in" : "auto"}
+              disabled={busy}
+              onChange={(e) => setBuiltInOnly(e.target.value === "built-in")}
+            >
+              <option value="auto">Apple Intelligence</option>
+              <option value="built-in">Built-in only</option>
+            </select>
+          ) : phone && !route ? (
+            <span className="font-medium">Built-in answers</span>
+          ) : modes.length > 1 ? (
             <label className="inline-flex items-center gap-2 text-text-secondary">
               Route
               <select
@@ -258,9 +296,20 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
                 : "No OpenAI requests"}
             </span>
           )}
-          <Link to="/settings?tab=assistant" className="text-link">
-            AI settings <ArrowUpRight size={12} />
-          </Link>
+          {device.questionModel ? (
+            <>
+              <button className="text-link" onClick={() => setShowInfo(true)}>
+                How it works
+              </button>
+              <Modal open={showInfo} onOpenChange={setShowInfo} title="How Ask Fin works">
+                <AskInfo status={device.questionModel} />
+              </Modal>
+            </>
+          ) : (
+            <Link to="/settings?tab=assistant" className="text-link">
+              AI settings <ArrowUpRight size={12} />
+            </Link>
+          )}
         </div>
         {route && (
           <p className="mb-2 text-[12px] text-text-muted">
@@ -290,23 +339,29 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={
-              session?.user.localTrial
+              phone
                 ? portfolio
-                  ? "Ask about your holdings, risks or a scenario…"
-                  : "Ask about your finances or follow up…"
-                : portfolio
-                  ? "Ask about a ticker, targets or losses…"
-                  : "Ask about a merchant, date, time or amount…"
+                  ? "Ask about your investments…"
+                  : "Ask about your money…"
+                : session?.user.localTrial
+                  ? portfolio
+                    ? "Ask about your holdings, risks or a scenario…"
+                    : "Ask about your finances or follow up…"
+                  : portfolio
+                    ? "Ask about a ticker, targets or losses…"
+                    : "Ask about a merchant, date, time or amount…"
             }
           />
           <button className="primary !p-2" disabled={!question.trim() || busy} aria-label="Send question">
             <ArrowUp size={17} />
           </button>
         </form>
-        <p className="mt-2 text-center text-[11px] text-text-muted">
-          {portfolio ? "Planning estimates only. Verify tax lots with your broker." : "Read-only."} Fin saves
-          only pinned questions.
-        </p>
+        {(!phone || portfolio) && (
+          <p className="mt-2 text-center text-[11px] text-text-muted">
+            {portfolio ? "Planning estimates only. Verify tax lots with your broker." : "Read-only."}
+            {!phone && " Fin saves only pinned questions."}
+          </p>
+        )}
       </div>
     </section>
   );

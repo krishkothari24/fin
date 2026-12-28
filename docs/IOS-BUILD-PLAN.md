@@ -75,6 +75,8 @@ The walkthrough used fictional accounts. The existing signed-in simulator and li
 ## Ask Fin, usage, and payments
 
 - [x] Keep built-in Ask Fin lookups and calculations on-device. Verify offline answers with supporting records.
+- [x] Add optional Apple Intelligence question interpretation for Ask Fin and portfolio chat. Validate report choices locally and fall back to built-in answers. [Run the focused checks](./IOS-DEVELOPMENT.md#ask-fin-on-device).
+- [ ] Verify Apple Intelligence with sample data on a supported physical iPhone, including cold start, offline use and locking during a question.
 - [ ] Verify scoped read-only planning before enabling any hosted model.
 - [ ] Add explicit OpenAI opt-in and controls for shared context. Keep the API key server-side, send the minimum needed, and document prompt handling and provider retention. Validate structured model output before executing any local query.
 - [ ] Extend existing per-user spend reservations into durable usage records with model, token counts, estimated cost, and request identifiers. Make retries idempotent, handle timeouts and reconciliation, and retain usage metadata without storing prompts or financial content.

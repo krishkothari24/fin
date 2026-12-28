@@ -11,6 +11,8 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "loginStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signInWithGoogle", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "interpretQuestion", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bank", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unlock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lock", returnType: CAPPluginReturnPromise),
@@ -31,6 +33,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
     private var store: LedgerStore?
     private var authentication: LAContext?
     private var idleTimer: Timer?
+    private var questionTask: Task<FinQuestionModel.Match?, Never>?
 
     override func load() {
         let fm = FileManager.default
@@ -160,6 +163,44 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         guard UIApplication.shared.applicationState == .active,
               let store, let unlockID, call.getString("unlockID") == unlockID else { throw CancellationError() }
         return store
+    }
+
+    @objc func askStatus(_ call: CAPPluginCall) {
+        call.resolve(["status": FinQuestionModel.status.rawValue])
+    }
+
+    @MainActor private func canInterpret(_ call: CAPPluginCall) -> Bool {
+        if call.getBool("sample") == true {
+            return UIApplication.shared.applicationState == .active && store == nil &&
+                authentication == nil && unlockID == nil
+        }
+        return (try? activeStore(call)) != nil
+    }
+
+    // The model sees only the current question and scope. Locking cancels an in-flight turn.
+    @objc func interpretQuestion(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard canInterpret(call), questionTask == nil,
+                  let question = call.getString("question"),
+                  let scope = call.getString("scope"), ["finance", "portfolio"].contains(scope) else {
+                call.resolve()
+                return
+            }
+            let task = Task { try? await FinQuestionModel.classify(question, portfolio: scope == "portfolio") }
+            questionTask = task
+            let deadline = Task {
+                try await Task.sleep(for: .seconds(4))
+                task.cancel()
+            }
+            let match = await task.value
+            deadline.cancel()
+            questionTask = nil
+            guard let match, !task.isCancelled, canInterpret(call) else {
+                call.resolve()
+                return
+            }
+            call.resolve(["intent": match.intent, "merchant": match.merchant])
+        }
     }
 
     @objc func bank(_ call: CAPPluginCall) {
@@ -332,6 +373,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @MainActor
     private func clearSession() {
+        questionTask?.cancel()
         unlockID = nil
         owner = nil
         link?.cancel()

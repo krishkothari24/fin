@@ -10,7 +10,7 @@ import { useAccounts, useHoldings, useInvestmentTransactions, usePortfolio } fro
 import { currentDay, formatDate, formatMoney, money } from "@/lib/format";
 import { api } from "@/lib/api";
 import { Returns } from "./returns";
-import { Chat } from "./ask";
+import { AskRoute, Chat } from "./ask";
 import { palette } from "@/lib/palette";
 import { useToast } from "@/hooks/use-toast";
 import { FormField } from "@/components/ui/form-field";
@@ -1132,6 +1132,7 @@ export function InvestmentsRoute() {
   const [chosen, setChosen] = useState<string[]>([]);
   const { scenario } = useScenario();
   const { data: r, isError, refetch } = usePortfolio(scenario.contribution, scenario.skipSymbols);
+  if (import.meta.env.MODE === "ios" && tab === "ask") return <AskRoute scope="portfolio" />;
   return (
     <div>
       <div className="heading">

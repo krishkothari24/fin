@@ -1,3 +1,4 @@
+import type { ChatScope } from "@fin/shared";
 import type { DeviceBridge, Workspace } from "./contract";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
@@ -8,7 +9,10 @@ export interface Unlock {
   email: string;
 }
 type Scope = Pick<Unlock, "unlockID">;
+export type ModelStatus = "available" | "unsupported" | "disabled" | "preparing" | "unavailable";
 interface FinLedger {
+  askStatus(): Promise<{ status: ModelStatus }>;
+  interpretQuestion(input: { question: string; scope: ChatScope } & (Scope | { sample: true })): Promise<unknown>;
   loginStatus(): Promise<{ signedIn: boolean }>;
   signInWithGoogle(): Promise<void>;
   signOut(scope?: Scope): Promise<void>;

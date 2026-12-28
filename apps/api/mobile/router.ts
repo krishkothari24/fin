@@ -1,11 +1,11 @@
 // In-process counterpart of the read and edit controllers. No HTTP, credentials,
 // arbitrary SQL or caller-selected identity is exposed to the UI.
 import "reflect-metadata";
-import { DEFAULT_DASHBOARD_CONFIG, type WidgetId } from "@fin/shared";
+import { DEFAULT_DASHBOARD_CONFIG, type OnDeviceClassifier, type WidgetId } from "@fin/shared";
 import { plainToInstance } from "class-transformer";
 import { validateSync } from "class-validator";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import type { ConfigService } from "@nestjs/config";
+import { PhonePlanner } from "./phone-planner";
 import { z } from "zod";
 import type { PrismaService } from "../src/prisma/prisma.service";
 import { AccountsService } from "../src/accounts/accounts.service";
@@ -42,7 +42,7 @@ import { linkedHistory } from "../src/imports/linked-history";
 import { AdvisorMemory } from "../src/advisor/preferences";
 import { ReviewService } from "../src/advisor/review";
 import { Scenarios } from "../src/advisor/scenarios";
-import { Planner, planSchema } from "../src/advisor/planner";
+import { planSchema } from "../src/advisor/planner";
 import { Advisor } from "../src/advisor/advisor.service";
 import type { Frontier } from "../src/advisor/frontier";
 import { publicProgress } from "../src/sync/product-status";
@@ -56,6 +56,7 @@ function checked<T extends object>(type: new () => T, input: unknown) {
 
 const chat = z.object({
   question:z.string().trim().min(1).max(600), scope:z.enum(["finance","portfolio"]),
+  onDevice:z.boolean().optional(),
   route:z.object({mode:z.enum(["luna","terra","sol"]),version:z.uuid()}).optional(),
   previous:planSchema.optional(), history:z.array(planSchema).max(6).optional()
 });
@@ -71,7 +72,7 @@ const phoneDefaults = {
   })),
 };
 
-export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"turn">) {
+export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"turn">, classify?: OnDeviceClassifier) {
   const accounts = new AccountsService(db);
   const dashboard = new DashboardService(db);
   const totals = new AggregationsService(db);
@@ -91,8 +92,6 @@ export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"
   const memory = new AdvisorMemory(db);
   const reviews = new ReviewService(db,totals,alerts,investments,recurring);
   const scenarios = new Scenarios(db,totals,investments,goals,recurring,debt,reviews);
-  const planner = new Planner({get:()=>undefined} as unknown as ConfigService);
-  const advisor = new Advisor(db,planner,totals,investments,budgets,goals,recurring,debt,alerts,memory,scenarios,frontier as Frontier,close);
 
   return async (method:string, path:string, input:unknown) => {
     const {pathname,searchParams} = new URL(path,"https://device.invalid");
@@ -170,7 +169,9 @@ export function router(db: PrismaService, uid: string, frontier: Pick<Frontier,"
         if(id==="memory")return read?memory.get(uid):memory.save(uid,input);
         if(id==="review")return reviews.get(uid);
         const body=chat.parse(input);
-        return advisor.ask({id:uid},body.question,body.scope,body.previous,body.history,body.route);
+        const planner = new PhonePlanner(body.onDevice ? classify : undefined);
+        const advisor = new Advisor(db,planner,totals,investments,budgets,goals,recurring,debt,alerts,memory,scenarios,frontier as Frontier,close);
+        return advisor.ask({id:uid},body.question,body.scope,body.previous,body.history,body.onDevice ? undefined : body.route);
       }
     }
     throw new NotFoundException("This action isn’t available on the phone.");

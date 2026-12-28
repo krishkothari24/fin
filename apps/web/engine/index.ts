@@ -1,4 +1,5 @@
 import {planner} from "./planning";
+import type { OnDeviceClassifier } from "@fin/shared";
 import { PGlite } from "@electric-sql/pglite";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { PrismaClient } from "@prisma/client";
@@ -13,7 +14,7 @@ import { InputError } from "../src/ios/service-runtime";
 import type { DeviceBridge, Workspace } from "../src/ios/contract";
 Object.assign(globalThis, { Buffer });
 
-export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
+export async function start(bridge:DeviceBridge|null, classify?: OnDeviceClassifier):Promise<Workspace> {
   const uid=bridge?PERSONAL_ID:SAMPLE_ID;
   const pg=new PGlite();
   const client=new PrismaClient({adapter:new PrismaPGlite(pg) as unknown as NonNullable<ConstructorParameters<typeof PrismaClient>[0]>["adapter"]});
@@ -95,7 +96,7 @@ export async function start(bridge:DeviceBridge|null):Promise<Workspace> {
     close(){if(!closed){local.allowPlanning();closed=true;void tail.then(teardown)}},
     request(method,path,input){
       return enqueue(async()=>{
-        const run=(tx:DeviceDB)=>router(services(tx),uid,local)(method,path,input);
+        const run=(tx:DeviceDB)=>router(services(tx),uid,local,classify)(method,path,input);
         const value=method==="GET"||path==="/advisor"||path==="/investments/scenario"?await run(client):await write(run);
         return value===undefined?undefined:JSON.parse(JSON.stringify(value));
       });

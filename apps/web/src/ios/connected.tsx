@@ -1,3 +1,4 @@
+import { AskInfo } from "./ask-info";
 import { Landmark } from "lucide-react";
 import { useContext } from "react";
 import { Link } from "react-router";
@@ -104,13 +105,11 @@ export function Connected() {
 }
 
 export function Assistant() {
+  const { questionModel } = useContext(DeviceContext)!;
   return (
     <section className="panel grid gap-3 p-4">
-      <h2>Ask Fin</h2>
-      <p>
-        Built-in answers work offline. Fin calculates amounts and shows supporting records on this iPhone.
-        Saved preferences are included in encrypted backups.
-      </p>
+      <h2>On this iPhone</h2>
+      <AskInfo status={questionModel} />
       <Link className="text-link" to="/ask">
         Ask Fin
       </Link>
