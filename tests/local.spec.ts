@@ -145,7 +145,7 @@ test("overview, chart controls, sample chat citations and portfolio", async ({ p
   await nav.getByRole("button", { name: "Reports", exact: true }).click();
   await nav.getByRole("link", { name: "Spending", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Spending" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spending", level: 1, exact: true })).toBeVisible();
   await page.getByLabel("Open navigation").click();
   await nav.getByRole("link", { name: "Transactions", exact: true }).click();
   const filters = page.getByRole("button", { name: /^Filters/ });
