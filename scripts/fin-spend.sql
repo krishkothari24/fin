@@ -1,11 +1,11 @@
--- Run in the Fin project's Supabase SQL Editor. Replace NULLs with the
--- monthly per-Item USD rates from Plaid Plans or Contracts & Rates.
+-- Run in the Fin project's Supabase SQL Editor. Update the monthly USD rates
+-- if the Pay As You Go rate card changes. The brokerage rate includes holdings
+-- and investment transactions. A holdings-only Item has a different rate.
 -- This forecasts a full month at the current connection count on a paid
 -- Plaid plan. Reconcile it with Plaid's invoice for changes during the month.
 with rates as (
-  select null::numeric as transactions_usd,
-         null::numeric as investment_holdings_usd,
-         null::numeric as investment_transactions_usd
+  select 0.30::numeric as transactions_usd,
+         0.35::numeric as investments_with_transactions_usd
 ), items as (
   select count(*) filter (where kind = 'bank') as bank_and_card_items,
          count(*) filter (where kind = 'brokerage') as brokerage_items
@@ -16,6 +16,6 @@ select bank_and_card_items,
        bank_and_card_items + brokerage_items as total_items,
        (select count(*) from fin_sandbox.connections) as sandbox_connections,
        round(bank_and_card_items * transactions_usd
-         + brokerage_items * (investment_holdings_usd + investment_transactions_usd), 2)
+         + brokerage_items * investments_with_transactions_usd, 2)
          as estimated_monthly_plaid_usd
 from items cross join rates;
