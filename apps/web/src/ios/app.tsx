@@ -8,7 +8,7 @@ import { setDeviceRequest } from "@/lib/api";
 import { useBankSync } from "./use-bank-sync";
 import Fin from "@/App";
 import { ledger, personalBridge, workspaceError, type Unlock } from "./ledger";
-import type { Workspace, DeviceBridge } from "./contract";
+import type { Workspace, DeviceBridge, SpendingReport } from "./contract";
 import { DeviceContext } from "./context";
 import type { AnswerInput, AnswerMode } from "./ask-context";
 
@@ -16,6 +16,14 @@ type Session = { workspace: Workspace; bridge: DeviceBridge|null; identity?: Unl
 
 function DeviceWorkspace({ session, signOutAccount }: { session:Session; signOutAccount:()=>Promise<void> }) {
   const bank=useBankSync(session.workspace,session.bridge);
+  const spending = useQuery({
+    queryKey: ["admin-spending"],
+    enabled: !!session.bridge,
+    queryFn: async () => {
+      const { payload } = await session.bridge!.service({ action: "spending", payload: "{}" });
+      return JSON.parse(payload) as SpendingReport;
+    },
+  });
   const availability = useQuery({
     queryKey: ["ask-fin", "availability"],
     enabled: Capacitor.getPlatform() === "ios",
@@ -36,7 +44,7 @@ function DeviceWorkspace({ session, signOutAccount }: { session:Session; signOut
     if(!session.identity)throw Error("Unlock your accounts first.");
     await ledger.resetWorkspace({unlockID:session.identity.unlockID});
   };
-  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,questionModel,cloudStatus,generate,bank,signOutAccount,erase}}>
+  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,questionModel,cloudStatus,generate,bank,spending,signOutAccount,erase}}>
     <ToastProvider><Fin /></ToastProvider>
   </DeviceContext.Provider>;
 }

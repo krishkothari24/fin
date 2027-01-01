@@ -316,7 +316,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             guard let login, let owner = self.owner,
                   let action = call.getString("action"),
-                  ["status", "demo", "link", "accounts", "batch", "disconnect"].contains(action),
+                  ["status", "demo", "link", "accounts", "batch", "disconnect", "spending"].contains(action),
                   let text = call.getString("payload"), text.utf8.count < 8192,
                   var input = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
                 call.reject("Unlock Fin to sync.", "LOCKED")

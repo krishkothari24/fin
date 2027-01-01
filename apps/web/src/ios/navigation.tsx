@@ -120,7 +120,7 @@ function TopBar() {
 }
 
 function MoreSheet({ dismiss }: { dismiss: () => void }) {
-  const { personal } = useContext(DeviceContext)!;
+  const { personal, spending } = useContext(DeviceContext)!;
   const { session, signOut } = useAuth();
   return (
     <PhoneSheet title="More" closeLabel="Close navigation" dismiss={dismiss}>
@@ -158,6 +158,17 @@ function MoreSheet({ dismiss }: { dismiss: () => void }) {
             </div>
           </section>
         ))}
+        {spending.isSuccess && (
+          <section>
+            <h3>Admin</h3>
+            <div className="phone-menu-list">
+              <NavLink to="/admin/spending" onClick={dismiss}>
+                <ReceiptText size={20} aria-hidden />
+                Spending
+              </NavLink>
+            </div>
+          </section>
+        )}
         <button
           className="phone-exit"
           onClick={() => {

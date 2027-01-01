@@ -8,7 +8,7 @@ const version = (name) =>
   JSON.parse(
     readFileSync("apps/api/node_modules/" + name + "/package.json", "utf8"),
   ).version;
-for (const target of ["sandbox", "live"]) await build({
+for (const target of ["sandbox", "live", "spending"]) await build({
   entryPoints: [`apps/api/mobile/${target}.ts`],
   outfile: `supabase/functions/fin-${target}/bank.js`,
   bundle: true,

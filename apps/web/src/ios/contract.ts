@@ -1,5 +1,9 @@
 import type {AiRoute,FrontierModel} from "@fin/shared";
 export type ServiceState={configured:boolean;bound:boolean;connected:boolean;store:boolean;resume:boolean};
+export type SpendingReport = {
+  connections: { id: string | null; kind: "bank" | "brokerage"; monthlyCents: number }[];
+  monthlyCents: number;
+};
 export interface DeviceBridge {
   owner?: string;
   serviceStatus():Promise<ServiceState>;

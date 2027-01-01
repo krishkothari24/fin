@@ -50,7 +50,7 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
     create table auth.identities(user_id uuid,provider text default 'google');
     create table auth.sessions(id uuid,user_id uuid,not_after timestamptz);
     create table fin_sandbox.connections(owner uuid);
-    create table vault.secrets(id uuid primary key default gen_random_uuid(), decrypted_secret text);
+    create table vault.secrets(id uuid primary key default gen_random_uuid(), name text unique, decrypted_secret text);
     create view vault.decrypted_secrets as select * from vault.secrets;
     create function vault.create_secret(text) returns uuid language sql as
       $$insert into vault.secrets(decrypted_secret) values($1) returning id$$;`);
@@ -65,25 +65,30 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
     ),
   );
   // Reuse an isolated Unix-socket client in place of the hosted pooler.
-  const {
-    outputFiles: [built],
-  } = await build({
-    stdin: {
-      contents: readFileSync("supabase/functions/fin-live/bank.js", "utf8")
-        .replace(/import postgres from "npm:postgres@[^"]+";/, "const postgres=()=>globalThis.testDb;")
-        .replaceAll(/"npm:zod@[^"]+"/g, '"zod"'),
-      resolveDir: resolve("apps/api"),
-    },
-    bundle: true,
-    platform: "node",
-    write: false,
-    format: "cjs",
-  });
-  const mod = { exports: {} };
-  globalThis.testDb = db;
-  new Function("module", "exports", "require", built.text)(mod, mod.exports, api);
-  const handler = mod.exports.live({ url: "https://auth.invalid", anon: "test", database: "local" });
-  delete globalThis.testDb;
+  async function loadHandler(target, name) {
+    const { outputFiles: [built] } = await build({
+      stdin: {
+        contents: readFileSync(`supabase/functions/${target}/bank.js`, "utf8")
+          .replace(/import postgres from "npm:postgres@[^"]+";/, "const postgres=()=>globalThis.testDb;")
+          .replaceAll(/"npm:zod@[^"]+"/g, '"zod"'),
+        resolveDir: resolve("apps/api"),
+      },
+      bundle: true,
+      platform: "node",
+      write: false,
+      format: "cjs",
+    });
+    const mod = { exports: {} };
+    globalThis.testDb = db;
+    try {
+      new Function("module", "exports", "require", built.text)(mod, mod.exports, api);
+      return mod.exports[name]({ url: "https://auth.invalid", anon: "test", database: "local" });
+    } finally {
+      delete globalThis.testDb;
+    }
+  }
+  const handler = await loadHandler("fin-live", "live");
+  const spending = await loadHandler("fin-spending", "spending");
   const owner = randomUUID(),
     other = randomUUID(),
     session = randomUUID(),
@@ -231,6 +236,23 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
   assert.deepEqual(await (await send(otherToken, { action: "status" })).json(), { realm: "sandbox" });
   assert.equal((await send(otherToken, { action: "accounts" })).status, 403);
   assert.equal((await send(proof, { action: "accounts" })).status, 403);
+  const report = (bearer) => spending(new Request("https://edge.invalid", {
+    method: "POST",
+    headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+  }));
+  assert.equal((await report()).status, 401);
+  assert.equal((await report(token)).status, 403);
+  await db`insert into vault.secrets(name, decrypted_secret) values('fin_spending_owner_v1', ${owner})`;
+  assert.equal((await report(otherToken)).status, 403);
+  const ownerReport = await report(token);
+  assert.equal(ownerReport.status, 200);
+  assert.match(ownerReport.headers.get("Cache-Control"), /no-store/);
+  const reportBody = await ownerReport.json();
+  assert.equal(reportBody.monthlyCents, 185);
+  assert.deepEqual(reportBody.connections.map(({ id }) => id).sort(), grants.map(({ id }) => id).sort());
+  for (const connection of reportBody.connections) {
+    assert.deepEqual(Object.keys(connection).sort(), ["id", "kind", "monthlyCents"]);
+  }
   for (const action of ["exchange", "link", "disconnect", "demo"])
     assert.equal((await send(token, { action })).status, 400);
   const accounts = await (await send(token, { action: "accounts" })).json();
@@ -271,6 +293,7 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
     }
   }
   await db`delete from auth.sessions where user_id=${owner}`;
+  assert.equal((await report(token)).status, 403);
   assert.equal((await send(token, { action: "accounts" })).status, 401);
   assert.deepEqual([...new Set(calls)].sort(), [
     "/accounts/get",

@@ -103,6 +103,10 @@ This path was built for an explicitly approved, existing Mac vault and an empty 
 
 For a focused local backend check, build the Edge code with `pnpm ios:sandbox` and run `node --test tests/ios-existing.mjs`. It uses a private disposable database and fictional responses. It checks account selection, concurrent submission, replay, another user's access, per-account investment and bank batches, and revoked sessions.
 
+### Admin spending
+
+**More → Admin → Spending** becomes available after `fin-spending` verifies the signed-in session and matches its user UUID to the `fin_spending_owner_v1` Vault entry. Set this entry to the confirmed operator's Supabase Auth UUID in the intended project. Deploy `fin-spending` after running `pnpm ios:sandbox`. The report reads registered live Items from `fin_live.connections` and uses the team's Pay-as-you-go rates. Actual invoices are available through the provider billing links.
+
 ## Build for Simulator
 
 Use macOS with Xcode 27 or later, an installed iOS simulator runtime, Node 24 or later, and the pnpm version declared at the root. The app targets iPhone on iOS 17 and later. The Xcode project uses Swift Package Manager.

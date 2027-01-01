@@ -389,6 +389,7 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
         guard identity.owner == owner, let credentials = try vault.load(), credentials.identity.owner == owner,
               credentials.expires > Date(), version == epoch else { throw LoginFailure.invalidSession }
         #if FIN_LOGIN_FIXTURES && DEBUG && targetEnvironment(simulator)
+        guard input["action"] as? String != "spending" else { throw LoginFailure.unavailable }
         guard let fixture = try LoginFixture.sandbox(owner) else {
             return Data(#"{"realm":"sandbox","connections":[]}"#.utf8)
         }
@@ -396,6 +397,10 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
                                      version: version, active: active)
         #else
         guard let action = input["action"] as? String else { throw LoginFailure.configuration }
+        if action == "spending" {
+            return try await bankRequest(["action": action], live: true, project: config.project,
+                                         access: credentials.access, version: version, active: active)
+        }
         // Only the authenticated server selects the realm. An outage must not
         // route a migrated profile to a test bank.
         if action == "status" {
@@ -417,7 +422,7 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
 
     private func bankRequest(_ input: [String: Any], live: Bool, project: String, access: String,
                              version: UUID, active: () throws -> Void) async throws -> Data {
-        let endpoint = live ? "fin-live" : "fin-sandbox"
+        let endpoint = input["action"] as? String == "spending" ? "fin-spending" : (live ? "fin-live" : "fin-sandbox")
         guard let url = URL(string: "https://\(project).supabase.co/functions/v1/\(endpoint)") else {
             throw LoginFailure.configuration
         }

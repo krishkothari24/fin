@@ -58,6 +58,52 @@ async function browserTest(t,code){
   assert.deepEqual(errors,[]);
 }
 
+test("iOS admin spending is visible only after server approval", async t => {
+  await browserTest(t, async open => {
+    for (const approved of [true, false]) {
+      const page = await open();
+      await page.addInitScript((approved) => {
+        window.CapacitorCustomPlatform = { name: "ios" };
+        const methods = ["loginStatus", "unlock", "readWorkspace", "commitWorkspace", "askStatus", "bank", "touch", "removeListener"]
+          .map((name) => ({ name, rtype: "promise" }));
+        window.Capacitor = {
+          PluginHeaders: [{ name: "FinLedger", methods: [...methods, { name: "addListener", rtype: "callback" }] }],
+          nativeCallback: () => "fixture",
+          nativePromise: async (_, method, args) => {
+            if (method === "loginStatus") return { signedIn: true };
+            if (method === "unlock") return { unlockID: "fixture", owner: "b61830cf-e149-4321-adbf-cb7e5f199c3f", email: "owner@example.test" };
+            if (method === "readWorkspace") return { revision: 0 };
+            if (method === "commitWorkspace") return { revision: args.revision + 1 };
+            if (method === "askStatus") return { status: "unavailable" };
+            if (method !== "bank") return;
+            if (args.unlockID !== "fixture") throw new Error("Missing unlock scope");
+            if (args.action === "status") return { payload: '{"realm":"sandbox","connections":[]}' };
+            if (args.action === "spending" && approved) return { payload: JSON.stringify({
+              monthlyCents: 65,
+              connections: [{ id: null, kind: "bank", monthlyCents: 30 }, { id: null, kind: "brokerage", monthlyCents: 35 }],
+            }) };
+            throw new Error("Forbidden");
+          },
+        };
+      }, approved);
+      await page.reload();
+      await page.getByRole("button", { name: "Unlock Fin" }).click();
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      const admin = page.getByRole("heading", { name: "Admin", exact: true });
+      if (approved) {
+        await admin.waitFor();
+        await page.locator('a[href="/admin/spending"]').click();
+        await page.getByRole("heading", { name: "Plaid connections (2)" }).waitFor();
+        assert(await page.getByText("$0.65", { exact: true }).isVisible());
+        assert.match(await page.getByRole("link", { name: "Plaid billing" }).getAttribute("href"), /settings\/team\/billing$/);
+        assert.match(await page.getByRole("link", { name: "Supabase billing" }).getAttribute("href"), /\/billing$/);
+      } else {
+        assert.equal(await admin.count(), 0);
+      }
+    }
+  });
+});
+
 // Keep full precision and ordering. Only generation times differ between the
 // Mac and phone. A changed amount, transaction identity or CSV fails the test.
 function comparable(data){

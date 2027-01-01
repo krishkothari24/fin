@@ -45,3 +45,4 @@ Fin-Mac-Preview.zip
 /supabase/.temp/
 /supabase/functions/fin-sandbox/bank.js
 /supabase/functions/fin-live/bank.js
+/supabase/functions/fin-spending/bank.js

@@ -1,5 +1,6 @@
 import { createContext } from "react";
-import type { Workspace } from "./contract";
+import type { SpendingReport, Workspace } from "./contract";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ModelStatus } from "./ledger";
 import type { useBankSync } from "./use-bank-sync";
 import type { AnswerInput, AnswerMode, CloudStatus, GeneratedAnswer } from "./ask-context";
@@ -12,4 +13,5 @@ export const DeviceContext = createContext<{
   signOutAccount: () => Promise<void>;
   erase: () => Promise<void>;
   bank: ReturnType<typeof useBankSync>;
+  spending: UseQueryResult<SpendingReport>;
 } | null>(null);
