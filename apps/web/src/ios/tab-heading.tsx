@@ -1,26 +1,27 @@
 import { useContext, type ReactNode } from "react";
-import { LockKeyhole, LogOut } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { ChevronLeft, LockKeyhole, LogOut } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { useItems } from "@/lib/queries";
 import { DeviceContext } from "./context";
 
-export function Mode() {
+export function WorkspaceBadge() {
   const { personal, bank } = useContext(DeviceContext)!;
   const items = useItems();
-  const { pathname } = useLocation();
   if (!personal) return <span className="phone-mode">Sample</span>;
-  if (bank.needsRestore) return null;
   const sandbox =
-    (bank.account?.realm === "sandbox" && bank.account.connections.length) ||
+    bank.account?.realm === "sandbox" ||
     items.data?.some((i) => i.institutionName?.startsWith("Plaid Sandbox · "));
-  if (bank.account?.realm !== "production" && !sandbox) return null;
-  const label = sandbox ? "Sandbox" : "Live";
-  if (pathname === "/accounts") return <span className="phone-mode phone-bank-mode">{label}</span>;
+  return sandbox ? <span className="phone-mode">Sandbox</span> : null;
+}
+
+export function BackButton({ compact = false }: { compact?: boolean }) {
+  const navigate = useNavigate();
   return (
-    <Link className="phone-mode" to="/settings?tab=connected">
-      {label}
-    </Link>
+    <button className="phone-back" aria-label="Back" onClick={() => void navigate(-1)}>
+      <ChevronLeft size={23} aria-hidden />
+      {!compact && "Back"}
+    </button>
   );
 }
 
@@ -34,11 +35,11 @@ export function LockButton() {
   );
 }
 
-export function TabHeading({ title, children }: { title: string; children?: ReactNode }) {
+export function TabHeading({ title, back, children }: { title: string; back?: boolean; children?: ReactNode }) {
   return (
     <header className="phone-tab-heading">
+      {back && <BackButton compact />}
       <h1>{title}</h1>
-      <Mode />
       <div className="phone-tools">
         {children}
         <LockButton />

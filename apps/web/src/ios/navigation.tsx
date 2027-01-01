@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeftRight,
@@ -8,7 +8,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChartPie,
-  ChevronLeft,
   ChevronRight,
   CircleDollarSign,
   FileText,
@@ -30,7 +29,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useAlerts, useItems, useManualAssets } from "@/lib/queries";
-import { LockButton, Mode } from "./tab-heading";
+import { BackButton, LockButton, WorkspaceBadge } from "./tab-heading";
 import { PhoneSheet } from "./sheet";
 import { FinBrand } from "./brand";
 import { DeviceContext } from "./context";
@@ -48,7 +47,7 @@ const groups = [
     [
       ["Budgets", "/budgets", Wallet],
       ["Goals", "/goals", Goal],
-      ["Bills & subscriptions", "/recurring", CalendarDays],
+      ["Recurring", "/recurring", CalendarDays],
       ["Cash forecast", "/cash-forecast", TrendingUp],
     ],
   ],
@@ -74,18 +73,17 @@ const groups = [
 
 function TopBar() {
   const { pathname, search } = useLocation();
-  const navigate = useNavigate();
   const alerts = useAlerts();
   const items = useItems();
   const manual = useManualAssets();
   const hasData =
     items.data?.some((i) => i.accounts) || manual.data?.assets.length || manual.data?.liabilities.length;
   const home = pathname === "/";
+  const hasOwnHeader = pathname === "/recurring" || pathname === "/transactions";
   const detail =
     !tabs.some(([, path]) => path === pathname) ||
-    (pathname === "/transactions" && !!search) ||
     (pathname === "/accounts" && !!search);
-  if (!home && !detail) return null;
+  if (hasOwnHeader || (!home && !detail)) return null;
   return (
     <header className="phone-header">
       {home ? (
@@ -93,13 +91,10 @@ function TopBar() {
           <Link to="/" className="phone-logo" aria-label="Fin home">
             <FinBrand />
           </Link>
-          <Mode />
+          <WorkspaceBadge />
         </>
       ) : (
-        <button className="phone-back" onClick={() => void navigate(-1)}>
-          <ChevronLeft size={23} aria-hidden />
-          Back
-        </button>
+        <BackButton />
       )}
       <div className="phone-tools">
         {home && !!hasData && (
@@ -153,6 +148,7 @@ function MoreSheet({ dismiss }: { dismiss: () => void }) {
                 <NavLink key={to} to={to} onClick={dismiss}>
                   <Icon size={20} aria-hidden />
                   {name}
+                  <ChevronRight className="phone-menu-chevron" aria-hidden />
                 </NavLink>
               ))}
             </div>
@@ -164,7 +160,8 @@ function MoreSheet({ dismiss }: { dismiss: () => void }) {
             <div className="phone-menu-list">
               <NavLink to="/admin/spending" onClick={dismiss}>
                 <ReceiptText size={20} aria-hidden />
-                Spending
+                Provider costs
+                <ChevronRight className="phone-menu-chevron" aria-hidden />
               </NavLink>
             </div>
           </section>

@@ -171,6 +171,8 @@ export function CashForecastRoute() {
   );
 }
 
+const phone = import.meta.env.MODE === "ios";
+
 function Forecast({
   inputs,
   startingBalance,
@@ -178,14 +180,18 @@ function Forecast({
   inputs: CashForecastInputs;
   startingBalance: string;
 }) {
-  const [amount, setAmount] = useState("500");
+  const [scenarioEnabled, setScenarioEnabled] = useState(!phone);
+  const [amount, setAmount] = useState(phone ? "" : "500");
   const [transferDate, setTransferDate] = useState("");
   const [bills, setBills] = useState<string[]>([]);
   const date = transferDate || inputs.start;
   const value = amount.trim() || "0";
   const badAmount = !/^\d{1,12}(\.\d{0,2})?$/.test(value);
   const badDate = date < inputs.start || date > inputs.end;
-  const transfer = badAmount || badDate ? null : { amount: value, date };
+  const transfer =
+    !scenarioEnabled || badAmount || badDate || (phone && cents(value) === 0n)
+      ? null
+      : { amount: value, date };
   const days = project(inputs, startingBalance, bills, transfer);
   const lowest = days.reduce((low, day) =>
     day.baseline < low.baseline ? day : low,
@@ -200,58 +206,66 @@ function Forecast({
     scenario: transfer ? dollars(day.scenario) : undefined,
   }));
 
+  const transferForm = (
+    <section
+      className="panel space-y-4 p-4 sm:p-5"
+      aria-labelledby="brokerage-scenario"
+    >
+      <div>
+        <h2 id="brokerage-scenario" className="text-sm font-semibold">
+          Test a brokerage transfer
+        </h2>
+        <p className="mt-1 text-[12px] text-text-muted">
+          Simulates money leaving checking.
+        </p>
+      </div>
+      <div className="grid gap-3 min-[390px]:grid-cols-2">
+        <label className="grid gap-1.5 text-[12px] font-medium">
+          Amount (USD)
+          <input
+            className="input w-full min-w-0"
+            inputMode="decimal"
+            value={amount}
+            aria-invalid={badAmount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </label>
+        <label className="grid gap-1.5 text-[12px] font-medium">
+          Transfer date
+          <input
+            className="input w-full min-w-0"
+            type="date"
+            value={date}
+            min={inputs.start}
+            max={inputs.end}
+            aria-invalid={badDate}
+            onChange={(event) => setTransferDate(event.target.value)}
+          />
+        </label>
+      </div>
+      {badAmount && (
+        <p className="text-[12px] text-danger" role="alert">
+          Enter a dollar amount with up to two decimal places.
+        </p>
+      )}
+      {badDate && (
+        <p className="text-[12px] text-danger" role="alert">
+          Choose a date within this forecast.
+        </p>
+      )}
+    </section>
+  );
+
   return (
     <>
-      <div className="grid items-stretch gap-4 lg:grid-cols-3">
-        <section
-          className="panel space-y-4 p-4 sm:p-5"
-          aria-labelledby="brokerage-scenario"
-        >
-          <div>
-            <h2 id="brokerage-scenario" className="text-sm font-semibold">
-              Test a brokerage transfer
-            </h2>
-            <p className="mt-1 text-[12px] text-text-muted">
-              Simulates money leaving checking.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-[12px] font-medium">
-              Amount (USD)
-              <input
-                className="input min-w-0"
-                inputMode="decimal"
-                value={amount}
-                aria-invalid={badAmount}
-                onChange={(event) => setAmount(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1.5 text-[12px] font-medium">
-              Transfer date
-              <input
-                className="input min-w-0"
-                type="date"
-                value={date}
-                min={inputs.start}
-                max={inputs.end}
-                aria-invalid={badDate}
-                onChange={(event) => setTransferDate(event.target.value)}
-              />
-            </label>
-          </div>
-          {badAmount && (
-            <p className="text-[12px] text-danger" role="alert">
-              Enter a dollar amount with up to two decimal places.
-            </p>
-          )}
-          {badDate && (
-            <p className="text-[12px] text-danger" role="alert">
-              Choose a date within this forecast.
-            </p>
-          )}
-        </section>
+      <div className={phone ? "" : "grid items-stretch gap-4 lg:grid-cols-3"}>
+        {!phone && transferForm}
         <div
-          className="grid grid-cols-2 gap-4 lg:col-span-2"
+          className={
+            phone
+              ? "grid gap-3 sm:grid-cols-2"
+              : "grid grid-cols-2 gap-4 lg:col-span-2"
+          }
           aria-live="polite"
         >
           <LowBalance
@@ -259,11 +273,13 @@ function Forecast({
             value={lowest.baseline}
             date={lowest.date}
           />
-          <LowBalance
-            label="Lowest with transfer"
-            value={transfer ? scenarioLow.scenario : null}
-            date={scenarioLow.date}
-          />
+          {(!phone || transfer) && (
+            <LowBalance
+              label="Lowest with transfer"
+              value={transfer ? scenarioLow.scenario : null}
+              date={scenarioLow.date}
+            />
+          )}
         </div>
       </div>
       <section className="panel p-4 sm:p-5" aria-label="Daily balance forecast">
@@ -281,7 +297,7 @@ function Forecast({
           <div className="flex flex-wrap gap-3 text-[12px] text-text-muted">
             <span className="flex items-center gap-1.5">
               <span className="dot bg-success" />
-              Without transfer
+              {phone && !transfer ? "Projected balance" : "Without transfer"}
             </span>
             {transfer && (
               <span className="flex items-center gap-1.5">
@@ -297,7 +313,10 @@ function Forecast({
               data={series}
               margin={{ top: 8, right: 10, bottom: 0, left: 0 }}
             >
-              <CartesianGrid vertical={false} stroke="var(--color-border-subtle)" />
+              <CartesianGrid
+                vertical={false}
+                stroke="var(--color-border-subtle)"
+              />
               <XAxis
                 dataKey="date"
                 ticks={[0, 7, 14, 21, 29].map((index) => days[index].date)}
@@ -336,7 +355,9 @@ function Forecast({
                 }}
               />
               <Line
-                name="Without transfer"
+                name={
+                  phone && !transfer ? "Projected balance" : "Without transfer"
+                }
                 dataKey="baseline"
                 type="stepAfter"
                 stroke="#128664"
@@ -362,6 +383,19 @@ function Forecast({
           Estimates exclude unscheduled spending.
         </p>
       </section>
+      {phone && (
+        <div className="grid gap-3">
+          <button
+            type="button"
+            className="btn justify-self-start"
+            aria-expanded={scenarioEnabled}
+            onClick={() => setScenarioEnabled(!scenarioEnabled)}
+          >
+            {scenarioEnabled ? "Close transfer scenario" : "Test a transfer"}
+          </button>
+          {scenarioEnabled && transferForm}
+        </div>
+      )}
       <section
         className="panel overflow-hidden"
         aria-label="Card and loan payments"
@@ -441,7 +475,8 @@ function Forecast({
                   {formatDate(day.date)}
                 </h3>
                 <p className="text-right text-[12px] text-text-muted tabular-nums">
-                  {cash(day.baseline)} without transfer
+                  {cash(day.baseline)}
+                  {(!phone || transfer) && " without transfer"}
                   {transfer && <> · {cash(day.scenario)} with transfer</>}
                 </p>
               </div>

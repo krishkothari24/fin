@@ -332,7 +332,7 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
 test("sample workspace navigation fits a small phone, dark portrait and landscape",async t=>{
   await browserTest(t,async open=>{
     const pages=[
-      "Overview","Accounts","Activity","Cash flow","Investments","Bills & subscriptions",
+      "Overview","Accounts","Activity","Cash flow","Investments","Recurring",
       "Monthly report","Monthly close","Net worth","Spending","Cash forecast","Budgets","Goals",
       "Liabilities","Manual assets","Ask Fin","Settings"
     ];
@@ -369,6 +369,45 @@ test("sample workspace navigation fits a small phone, dark portrait and landscap
       await page.close();
     }
     t.diagnostic(pages.length*3+" mobile route and viewport combinations");
+  });
+});
+
+test("iPhone recurring views preserve the selected list and forecast starts without a transfer", async t => {
+  await browserTest(t, async open => {
+    const page = await open();
+    const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
+    await button("Explore sample data").click();
+    await page.getByRole("link", { name: "Recurring", exact: true }).click();
+    await page.getByRole("heading", { name: "Next payments" }).waitFor();
+    await button("Calendar").click();
+    const calendar = page.getByRole("region", { name: "Recurring calendar" });
+    await calendar.getByRole("button", { name: /\d payments?$/ }).first().click();
+    await calendar.getByRole("button", { name: /Expected|Recorded|Marked paid/ }).first().waitFor();
+    await button("Subscriptions").click();
+    const subscriptions = page.getByRole("region", { name: "Subscriptions" });
+    await subscriptions.getByRole("button", { name: /Netflix.*Monthly/ }).click();
+    const payment = page.getByRole("dialog", { name: "Netflix" });
+    await payment.getByRole("button", { name: /All charges/ }).click();
+    assert((await payment.getByRole("link", { name: /Netflix/ }).count()) > 3);
+    await payment.getByRole("link", { name: /Netflix/ }).first().click();
+    await page.getByRole("dialog", { name: "Transaction" }).waitFor();
+    await button("Close transaction").click();
+    await button("Back").click();
+    await subscriptions.waitFor();
+
+    await page.getByRole("link", { name: "30-day cash forecast" }).click();
+    const amount = page.getByLabel("Amount (USD)", { exact: true });
+    const projected = page.getByRole("heading", { name: "Lowest with transfer" });
+    await page.getByRole("heading", { name: "Lowest projected balance" }).waitFor();
+    assert.equal(await amount.count(), 0);
+    assert.equal(await projected.count(), 0);
+    await button("Test a transfer").click();
+    assert.equal(await amount.inputValue(), "");
+    await amount.fill("125.50");
+    await projected.waitFor();
+    await button("Close transfer scenario").click();
+    assert.equal(await projected.count(), 0);
+    await page.close();
   });
 });
 

@@ -65,8 +65,10 @@
 }
 .investment-tabs {
   margin-bottom: 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  column-gap: 12px;
+  row-gap: 0;
 }
 .investment-tabs button {
   min-height: 44px;
@@ -153,4 +155,30 @@
 }
 .holding details div {
   font-size: 0.88rem;
+}
+
+.investment-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+}
+.investment-tabs button:is([aria-pressed="true"], [data-active="true"]) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.investment-tools button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  padding-inline: 14px;
+  font-weight: 600;
+}
+.investment-tools button + button {
+  border-top: 1px solid var(--color-border-subtle);
+}
+.investment-tools button[aria-pressed="true"] {
+  color: var(--color-accent);
 }

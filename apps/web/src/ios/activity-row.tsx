@@ -2,12 +2,21 @@ import { accountLabel } from "@/lib/account-label";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ChevronRight, PencilLine, Sparkles, Split, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  PencilLine,
+  Sparkles,
+  Split,
+  Trash2,
+  X,
+} from "lucide-react";
 import { PLAID_PRIMARY_CATEGORIES, type TransactionDto } from "@fin/shared";
 import { CategoryIcon } from "@/components/category-icon";
 import { activityDate } from "./activity-date";
 import { useTransactionEditor } from "@/hooks/use-transaction-editor";
-import { SplitDialog } from "@/components/transactions/transaction-row-detail";
+import { SplitForm } from "@/components/transactions/transaction-row-detail";
 import { categoryLabel } from "@/lib/categories";
 import { formatDate, signedTransactionAmount } from "@/lib/format";
 import { useRecentTransactions } from "@/lib/queries";
@@ -55,17 +64,28 @@ function Editor({
     categoryOverride !== (tx.categoryOverride ?? "") ||
     useMerchantRule ||
     JSON.stringify(tags) !== JSON.stringify(tx.tags);
-  const automatic = tx.ruleCategory || (!tx.categoryOverride && tx.category.primary) || "";
+  const automatic =
+    tx.ruleCategory || (!tx.categoryOverride && tx.category.primary) || "";
   const chosen = categoryOverride || automatic;
   const ruleAllowed = categories.some((c) => c === categoryOverride);
   const merchant = tx.merchantName || tx.name;
   const amount = signedTransactionAmount(tx.amount, tx.currency).text;
   const error = remove.error ?? saveMutation.error;
+  const sheetTitle = picking
+    ? "Choose category"
+    : splitDialogOpen
+      ? "Split transaction"
+      : "Transaction";
 
   function dismiss() {
     if (busy) return;
     if (picking) setPicking(false);
-    else if (!dirty || window.confirm("Discard your changes to this transaction?")) close();
+    else if (splitDialogOpen) setSplitDialogOpen(false);
+    else if (
+      !dirty ||
+      window.confirm("Discard your changes to this transaction?")
+    )
+      close();
   }
 
   return (
@@ -76,13 +96,20 @@ function Editor({
       }}
     >
       <PhoneSheet
-        key={picking ? "categories" : "transaction"}
-        title={picking ? "Choose category" : "Transaction"}
-        closeLabel={picking ? "Cancel category change" : "Close transaction"}
+        key={sheetTitle}
+        title={sheetTitle}
+        closeLabel={
+          picking
+            ? "Cancel category change"
+            : splitDialogOpen
+              ? "Close split editor"
+              : "Close transaction"
+        }
         dismiss={dismiss}
         returnFocus={trigger}
         footer={
-          !picking && (
+          !picking &&
+          !splitDialogOpen && (
             <>
               {error && (
                 <p role="alert" className="text-danger">
@@ -98,14 +125,22 @@ function Editor({
                   else close();
                 }}
               >
-                {saveMutation.isPending ? "Saving…" : dirty ? "Save changes" : "Done"}
+                {saveMutation.isPending
+                  ? "Saving…"
+                  : dirty
+                    ? "Save changes"
+                    : "Done"}
               </button>
             </>
           )
         }
       >
         {picking ? (
-          <div className="panel category-options" role="group" aria-label="Categories">
+          <div
+            className="panel category-options"
+            role="group"
+            aria-label="Categories"
+          >
             {["", ...categories].map((key) => (
               <button
                 key={key}
@@ -117,20 +152,39 @@ function Editor({
                   setPicking(false);
                 }}
               >
-                <CategoryIcon category={key || automatic || "UNCATEGORIZED"} size={32} />
-                {key ? categoryLabel(key) : "Automatic" + (automatic ? " · " + categoryLabel(automatic) : "")}
+                <CategoryIcon
+                  category={key || automatic || "UNCATEGORIZED"}
+                  size={32}
+                />
+                {key
+                  ? categoryLabel(key)
+                  : "Automatic" +
+                    (automatic ? " · " + categoryLabel(automatic) : "")}
                 {key === categoryOverride && <Check size={18} aria-hidden />}
               </button>
             ))}
           </div>
+        ) : splitDialogOpen ? (
+          <>
+            <p className="mb-4 text-sm text-text-muted">
+              {tx.name} · {amount}
+            </p>
+            <SplitForm tx={tx} onClose={() => setSplitDialogOpen(false)} />
+          </>
         ) : (
           <div className="phone-edit">
             <div className="edit-summary">
               <strong>{tx.name}</strong>
-              <b className={Number(tx.amount) < 0 ? "text-success" : undefined}>{amount}</b>
-              {account && <span>{accountLabel(account.name, account.mask)}</span>}
+              <b className={Number(tx.amount) < 0 ? "text-success" : undefined}>
+                {amount}
+              </b>
+              {account && (
+                <span>{accountLabel(account.name, account.mask)}</span>
+              )}
               <span>
-                {tx.pending && <strong className="text-alert">Pending · </strong>}
+                {tx.pending && (
+                  <strong className="text-alert">Pending · </strong>
+                )}
                 {formatDate(tx.date)}
                 {tx.purchaseTime ? " · " + tx.purchaseTime : ""}
               </span>
@@ -139,14 +193,22 @@ function Editor({
               )}
             </div>
             <section className="panel edit-fields">
-              <button type="button" className="edit-category" onClick={() => setPicking(true)}>
+              <button
+                type="button"
+                className="edit-category"
+                onClick={() => setPicking(true)}
+              >
                 <CategoryIcon category={chosen || "UNCATEGORIZED"} size={41} />
                 <span>
                   <small>
                     {tx.splits.length ? "Default split category" : "Category"}
-                    {!categoryOverride && tx.ruleCategory ? " · Merchant rule" : ""}
+                    {!categoryOverride && tx.ruleCategory
+                      ? " · Merchant rule"
+                      : ""}
                   </small>
-                  <strong>{chosen ? categoryLabel(chosen) : "Automatic"}</strong>
+                  <strong>
+                    {chosen ? categoryLabel(chosen) : "Automatic"}
+                  </strong>
                 </span>
                 <ChevronRight size={19} aria-hidden />
               </button>
@@ -158,10 +220,12 @@ function Editor({
                     onChange={(e) => setUseMerchantRule(e.target.checked)}
                   />
                   <span>
-                    Apply to past and future “{merchant}” transactions on this account
+                    Apply to past and future “{merchant}” transactions on this
+                    account
                     {useMerchantRule && (
                       <small>
-                        Matches the exact merchant. Other manual edits and split categories stay in place.
+                        Matches the exact merchant. Other manual edits and split
+                        categories stay in place.
                       </small>
                     )}
                   </span>
@@ -210,12 +274,15 @@ function Editor({
               </details>
               {invalidSplits && (
                 <p className="text-alert">
-                  The amount changed. Reports count the full amount until you fix or clear the split.
+                  The amount changed. Reports count the full amount until you
+                  fix or clear the split.
                 </p>
               )}
               <button type="button" onClick={() => setSplitDialogOpen(true)}>
                 <Split size={19} aria-hidden />
-                {tx.splits.length ? "Edit split (" + tx.splits.length + ")" : "Split transaction"}
+                {tx.splits.length
+                  ? "Edit split (" + tx.splits.length + ")"
+                  : "Split transaction"}
                 <ChevronRight size={18} aria-hidden />
               </button>
             </section>
@@ -231,7 +298,11 @@ function Editor({
                     (tx.purchaseTime ? " at " + tx.purchaseTime : ""),
                 }}
                 onClick={(e) => {
-                  if (dirty && !window.confirm("Discard your changes and open Ask Fin?")) e.preventDefault();
+                  if (
+                    dirty &&
+                    !window.confirm("Discard your changes and open Ask Fin?")
+                  )
+                    e.preventDefault();
                 }}
               >
                 <Sparkles size={17} aria-hidden /> Ask Fin
@@ -255,7 +326,6 @@ function Editor({
                 </button>
               )}
             </div>
-            {splitDialogOpen && <SplitDialog tx={tx} onClose={() => setSplitDialogOpen(false)} />}
           </div>
         )}
       </PhoneSheet>
@@ -302,10 +372,16 @@ export function ActivityRow({
         </span>
         <strong className={Number(amount) < 0 ? "text-success" : undefined}>
           {signedTransactionAmount(amount, tx.currency).text}
-          {partial && <small>of {signedTransactionAmount(tx.amount, tx.currency).text}</small>}
+          {partial && (
+            <small>
+              of {signedTransactionAmount(tx.amount, tx.currency).text}
+            </small>
+          )}
         </strong>
       </button>
-      {open && <Editor tx={tx} close={() => setOpen(false)} trigger={trigger} />}
+      {open && (
+        <Editor tx={tx} close={() => setOpen(false)} trigger={trigger} />
+      )}
     </>
   );
 }
@@ -323,7 +399,13 @@ export function RecentActivity() {
         <ActivityRow key={tx.id} tx={tx} recent />
       ))}
       {!data?.transactions.length && (
-        <p>{isLoading ? "Loading…" : isError ? "Activity unavailable." : "No transactions yet."}</p>
+        <p>
+          {isLoading
+            ? "Loading…"
+            : isError
+              ? "Activity unavailable."
+              : "No transactions yet."}
+        </p>
       )}
     </section>
   );

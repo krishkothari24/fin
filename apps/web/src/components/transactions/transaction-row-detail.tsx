@@ -1,5 +1,8 @@
 import { Link } from "react-router";
-import { invalidateTransactionQueries, useTransactionEditor } from "@/hooks/use-transaction-editor";
+import {
+  invalidateTransactionQueries,
+  useTransactionEditor,
+} from "@/hooks/use-transaction-editor";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PLAID_PRIMARY_CATEGORIES } from "@fin/shared";
@@ -13,7 +16,13 @@ import { splitFormSchema } from "@/lib/schemas/split";
 import { categoryLabel } from "@/lib/schemas/budget";
 
 /** Inline edit panel rendered below a transaction row: note, tags, category override, split entry point. */
-export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onClose: () => void }) {
+export function TransactionRowDetail({
+  tx,
+  onClose,
+}: {
+  tx: TransactionDto;
+  onClose: () => void;
+}) {
   const {
     note,
     setNote,
@@ -61,7 +70,9 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
             className="text-danger"
             onClick={() => {
               if (
-                window.confirm("Remove this transaction and its edits? Your account balance stays unchanged.")
+                window.confirm(
+                  "Remove this transaction and its edits? Your account balance stays unchanged.",
+                )
               )
                 remove.mutate();
             }}
@@ -72,16 +83,20 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
       </div>
       {tx.authorizedDate && tx.authorizedDate !== tx.date && (
         <p className="muted mb-3">
-          Authorized {tx.authorizedDate}· {tx.pending ? "Pending" : "Posted " + tx.date}
+          Authorized {tx.authorizedDate}·{" "}
+          {tx.pending ? "Pending" : "Posted " + tx.date}
         </p>
       )}
       {invalidSplits && (
         <p className="mb-3 text-alert">
-          The amount has changed. Reports count the full transaction until you fix or clear the split.
+          The amount has changed. Reports count the full transaction until you
+          fix or clear the split.
         </p>
       )}
       {(remove.error || saveMutation.error) && (
-        <p className="text-danger">{remove.error?.message ?? saveMutation.error?.message}</p>
+        <p className="text-danger">
+          {remove.error?.message ?? saveMutation.error?.message}
+        </p>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Note">
@@ -107,12 +122,18 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
               {tx.ruleCategory
                 ? " · " + categoryLabel(tx.ruleCategory) + " rule"
                 : !tx.categoryOverride
-                  ? " · " + categoryLabel(tx.category.primary ?? "Uncategorized")
+                  ? " · " +
+                    categoryLabel(tx.category.primary ?? "Uncategorized")
                   : ""}
             </option>
-            {tx.category.primary && !PLAID_PRIMARY_CATEGORIES.some((c) => c === tx.category.primary) && (
-              <option value={tx.category.primary}>{categoryLabel(tx.category.primary)}</option>
-            )}
+            {tx.category.primary &&
+              !PLAID_PRIMARY_CATEGORIES.some(
+                (c) => c === tx.category.primary,
+              ) && (
+                <option value={tx.category.primary}>
+                  {categoryLabel(tx.category.primary)}
+                </option>
+              )}
             {PLAID_PRIMARY_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {categoryLabel(c)}
@@ -122,28 +143,33 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
         </FormField>
       </div>
 
-      {categoryOverride && PLAID_PRIMARY_CATEGORIES.some((c) => c === categoryOverride) && (
-        <div className="mt-4 rounded-lg border bg-bg/40 p-3 text-[13px]">
-          <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={useMerchantRule}
-              onChange={(e) => setUseMerchantRule(e.target.checked)}
-            />
-            <span className="min-w-0 break-words">
-              Apply to past and future entries for “{tx.merchantName ?? tx.name}” on{" "}
-              {accounts?.find((a) => a.id === tx.accountId)?.name ?? "this account"}
-            </span>
-          </label>
-          <p className="muted mt-1 ml-5">
-            Matches the exact merchant name. Other manual edits and split categories stay in place. Manage
-            rules in Transactions.
-          </p>
-        </div>
-      )}
+      {categoryOverride &&
+        PLAID_PRIMARY_CATEGORIES.some((c) => c === categoryOverride) && (
+          <div className="mt-4 rounded-lg border bg-bg/40 p-3 text-[13px]">
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={useMerchantRule}
+                onChange={(e) => setUseMerchantRule(e.target.checked)}
+              />
+              <span className="min-w-0 break-words">
+                Apply to past and future entries for “
+                {tx.merchantName ?? tx.name}” on{" "}
+                {accounts?.find((a) => a.id === tx.accountId)?.name ??
+                  "this account"}
+              </span>
+            </label>
+            <p className="muted mt-1 ml-5">
+              Matches the exact merchant name. Other manual edits and split
+              categories stay in place. Manage rules in Transactions.
+            </p>
+          </div>
+        )}
       <div className="mt-4">
-        <span className="text-[13px] font-medium text-text-secondary">Tags</span>
+        <span className="text-[13px] font-medium text-text-secondary">
+          Tags
+        </span>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {tags.map((t) => (
             <span
@@ -182,7 +208,9 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
           onClick={() => setSplitDialogOpen(true)}
           className="text-[12.5px] font-semibold text-accent hover:text-accent-hover"
         >
-          {tx.splits.length > 0 ? `Edit split (${tx.splits.length} lines) →` : "Split transaction →"}
+          {tx.splits.length > 0
+            ? `Edit split (${tx.splits.length} lines) →`
+            : "Split transaction →"}
         </button>
         <div className="flex gap-2.5">
           <button
@@ -203,12 +231,39 @@ export function TransactionRowDetail({ tx, onClose }: { tx: TransactionDto; onCl
         </div>
       </div>
 
-      {splitDialogOpen && <SplitDialog tx={tx} onClose={() => setSplitDialogOpen(false)} />}
+      {splitDialogOpen && (
+        <SplitDialog tx={tx} onClose={() => setSplitDialogOpen(false)} />
+      )}
     </div>
   );
 }
 
-export function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () => void }) {
+export function SplitDialog({
+  tx,
+  onClose,
+}: {
+  tx: TransactionDto;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title="Split transaction"
+      description={`${tx.name} — ${formatMoney(tx.amount, tx.currency)} total`}
+    >
+      <SplitForm tx={tx} onClose={onClose} />
+    </Modal>
+  );
+}
+
+export function SplitForm({
+  tx,
+  onClose,
+}: {
+  tx: TransactionDto;
+  onClose: () => void;
+}) {
   const [lines, setLines] = useState(
     tx.splits.length > 0
       ? tx.splits.map((s) => ({
@@ -227,7 +282,9 @@ export function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () =
   const currency = tx.currency;
 
   const remaining = Number(
-    (Number(tx.amount) - lines.reduce((s, l) => s + (Number(l.amount) || 0), 0)).toFixed(4),
+    (
+      Number(tx.amount) - lines.reduce((s, l) => s + (Number(l.amount) || 0), 0)
+    ).toFixed(4),
   );
 
   const setSplitsMutation = useMutation({
@@ -244,7 +301,8 @@ export function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () =
       invalidateTransactionQueries(queryClient);
       onClose();
     },
-    onError: (err: unknown) => setError(err instanceof Error ? err.message : "Couldn't save the split."),
+    onError: (err: unknown) =>
+      setError(err instanceof Error ? err.message : "Couldn't save the split."),
   });
 
   const clearSplitsMutation = useMutation({
@@ -278,96 +336,105 @@ export function SplitDialog({ tx, onClose }: { tx: TransactionDto; onClose: () =
   }
 
   return (
-    <Modal
-      open
-      onOpenChange={(next) => !next && onClose()}
-      title="Split transaction"
-      description={`${tx.name} — ${formatMoney(tx.amount, currency)} total`}
-    >
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        {lines.map((line, i) => (
-          <div key={i} className="split-line flex items-start gap-2">
-            <input
-              aria-label={"Amount for split " + (i + 1)}
-              className="input w-[100px]"
-              inputMode="decimal"
-              placeholder="0.00"
-              value={line.amount}
-              onChange={(e) => updateLine(i, { amount: e.target.value })}
-            />
-            <select
-              aria-label={"Category for split " + (i + 1)}
-              className="input flex-1"
-              value={line.category}
-              onChange={(e) => updateLine(i, { category: e.target.value })}
-            >
-              <option value="">
-                Automatic
-                {tx.ruleCategory
-                  ? " · " + categoryLabel(tx.ruleCategory) + " rule"
-                  : !tx.categoryOverride
-                    ? " · " + categoryLabel(tx.category.primary ?? "Uncategorized")
-                    : ""}
-              </option>
-              {tx.category.primary && !PLAID_PRIMARY_CATEGORIES.some((c) => c === tx.category.primary) && (
-                <option value={tx.category.primary}>{categoryLabel(tx.category.primary)}</option>
-              )}
-              {PLAID_PRIMARY_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {categoryLabel(c)}
+    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+      {lines.map((line, i) => (
+        <div key={i} className="split-line flex items-start gap-2">
+          <input
+            aria-label={"Amount for split " + (i + 1)}
+            className="input w-[100px]"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={line.amount}
+            onChange={(e) => updateLine(i, { amount: e.target.value })}
+          />
+          <select
+            aria-label={"Category for split " + (i + 1)}
+            className="input flex-1"
+            value={line.category}
+            onChange={(e) => updateLine(i, { category: e.target.value })}
+          >
+            <option value="">
+              Automatic
+              {tx.ruleCategory
+                ? " · " + categoryLabel(tx.ruleCategory) + " rule"
+                : !tx.categoryOverride
+                  ? " · " +
+                    categoryLabel(tx.category.primary ?? "Uncategorized")
+                  : ""}
+            </option>
+            {tx.category.primary &&
+              !PLAID_PRIMARY_CATEGORIES.some(
+                (c) => c === tx.category.primary,
+              ) && (
+                <option value={tx.category.primary}>
+                  {categoryLabel(tx.category.primary)}
                 </option>
-              ))}
-            </select>
-            {lines.length > 2 && (
-              <button
-                type="button"
-                onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
-                className="mt-2.5 text-text-faint hover:text-danger"
-                aria-label={"Remove line " + (i + 1)}
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
-
-        <button
-          type="button"
-          onClick={() => setLines([...lines, { amount: "", category: "", note: "" }])}
-          className="self-start text-[12.5px] font-semibold text-accent hover:text-accent-hover"
-        >
-          + Add line
-        </button>
-
-        <div className={`text-[12.5px] font-medium ${remaining === 0 ? "text-success" : "text-text-muted"}`}>
-          {remaining === 0
-            ? "Fully allocated ✓"
-            : `${formatMoney(Math.abs(remaining), currency)} ${remaining > 0 ? "left to allocate" : "over"}`}
-        </div>
-
-        {error && <p className="text-[12px] font-medium text-danger">{error}</p>}
-
-        <ModalActions>
-          {tx.splits.length > 0 && (
+              )}
+            {PLAID_PRIMARY_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {categoryLabel(c)}
+              </option>
+            ))}
+          </select>
+          {lines.length > 2 && (
             <button
               type="button"
-              disabled={clearSplitsMutation.isPending}
-              onClick={() => clearSplitsMutation.mutate()}
-              className="mr-auto text-[12.5px] font-semibold text-danger hover:text-danger/80 disabled:opacity-60"
+              onClick={() => setLines(lines.filter((_, idx) => idx !== i))}
+              className="mt-2.5 text-text-faint hover:text-danger"
+              aria-label={"Remove line " + (i + 1)}
             >
-              {clearSplitsMutation.isPending ? "Clearing…" : "Clear split"}
+              ✕
             </button>
           )}
-          <ModalCancelButton>Cancel</ModalCancelButton>
+        </div>
+      ))}
+
+      <button
+        type="button"
+        onClick={() =>
+          setLines([...lines, { amount: "", category: "", note: "" }])
+        }
+        className="self-start text-[12.5px] font-semibold text-accent hover:text-accent-hover"
+      >
+        + Add line
+      </button>
+
+      <div
+        className={`text-[12.5px] font-medium ${remaining === 0 ? "text-success" : "text-text-muted"}`}
+      >
+        {remaining === 0
+          ? "Fully allocated ✓"
+          : `${formatMoney(Math.abs(remaining), currency)} ${remaining > 0 ? "left to allocate" : "over"}`}
+      </div>
+
+      {error && <p className="text-[12px] font-medium text-danger">{error}</p>}
+
+      <ModalActions>
+        {tx.splits.length > 0 && (
           <button
-            type="submit"
-            disabled={setSplitsMutation.isPending || remaining !== 0}
-            className="rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover disabled:opacity-60"
+            type="button"
+            disabled={clearSplitsMutation.isPending}
+            onClick={() => clearSplitsMutation.mutate()}
+            className="mr-auto text-[12.5px] font-semibold text-danger hover:text-danger/80 disabled:opacity-60"
           >
-            {setSplitsMutation.isPending ? "Saving…" : "Save split"}
+            {clearSplitsMutation.isPending ? "Clearing…" : "Clear split"}
           </button>
-        </ModalActions>
-      </form>
-    </Modal>
+        )}
+        {import.meta.env.MODE === "ios" ? (
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+        ) : (
+          <ModalCancelButton>Cancel</ModalCancelButton>
+        )}
+        <button
+          type="submit"
+          disabled={setSplitsMutation.isPending || remaining !== 0}
+          className="rounded-lg bg-accent px-4 py-2.5 text-[13px] font-semibold text-bg hover:bg-accent-hover disabled:opacity-60"
+        >
+          {setSplitsMutation.isPending ? "Saving…" : "Save split"}
+        </button>
+      </ModalActions>
+    </form>
   );
 }

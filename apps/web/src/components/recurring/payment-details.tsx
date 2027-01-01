@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
@@ -10,9 +11,12 @@ import {
   type UpcomingPayment,
 } from "@fin/shared";
 import { Modal } from "@/components/ui/dialog";
+import { PhoneSheet } from "@/ios/sheet";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, frequencyName } from "@/lib/format";
+
+const phone = import.meta.env.MODE === "ios";
 
 export function PaymentDetails({
   payment,
@@ -22,6 +26,7 @@ export function PaymentDetails({
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [allCharges, setAllCharges] = useState(false);
   const path = `/recurring/payments/${payment.accountId}/${payment.key}`;
   const history = useQuery({
     queryKey: ["recurring", "charges", payment.accountId, payment.key],
@@ -60,15 +65,9 @@ export function PaymentDetails({
     });
   }
 
-  return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title={payment.name}
-      description={payment.accountName}
-    >
+  const charges = history.data?.charges ?? [];
+  const content = (
+    <>
       {editing ? (
         <form onSubmit={submit} className="grid gap-4 text-[13px]">
           <label className="grid gap-1.5">
@@ -224,49 +223,70 @@ export function PaymentDetails({
             >
               Couldn’t load charges. Try again
             </button>
-          ) : !history.data.charges.length ? (
+          ) : !charges.length ? (
             <p className="my-3 text-sm text-text-muted">
               No matching charges saved for this payment.
             </p>
           ) : (
-            <ul className="mt-2 max-h-56 divide-y divide-border-subtle overflow-y-auto">
-              {history.data.charges.map((charge) => {
-                const content = (
-                  <>
-                    <span className="min-w-0">
-                      <span className="block truncate">{charge.name}</span>
-                      <time
-                        className="block text-[11px] text-text-muted"
-                        dateTime={charge.date}
-                      >
-                        {formatDate(charge.date)}
-                      </time>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                      {formatMoney(charge.amount, charge.currency)}
-                      {charge.id && <ArrowUpRight size={13} aria-hidden />}
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={charge.id ?? charge.date}>
-                    {charge.id ? (
-                      <Link
-                        onClick={onClose}
-                        to={`/transactions?id=${charge.id}`}
-                        className="flex items-center justify-between gap-3 rounded-md px-1 py-2 text-[13px] hover:text-link"
-                      >
-                        {content}
-                      </Link>
-                    ) : (
-                      <div className="flex items-center justify-between gap-3 px-1 py-2 text-[13px]">
-                        {content}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <ul
+                className={
+                  "mt-2 divide-y divide-border-subtle " +
+                  (phone ? "" : "max-h-56 overflow-y-auto")
+                }
+              >
+                {(phone && !allCharges ? charges.slice(0, 3) : charges).map(
+                  (charge) => {
+                    const content = (
+                      <>
+                        <span className="min-w-0">
+                          <span className="block truncate">{charge.name}</span>
+                          <time
+                            className="block text-[11px] text-text-muted"
+                            dateTime={charge.date}
+                          >
+                            {formatDate(charge.date)}
+                          </time>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                          {formatMoney(charge.amount, charge.currency)}
+                          {charge.id && <ArrowUpRight size={13} aria-hidden />}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li key={charge.id ?? charge.date}>
+                        {charge.id ? (
+                          <Link
+                            onClick={onClose}
+                            to={`/transactions?id=${charge.id}`}
+                            className="flex items-center justify-between gap-3 rounded-md px-1 py-2 text-[13px] hover:text-link"
+                          >
+                            {content}
+                          </Link>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3 px-1 py-2 text-[13px]">
+                            {content}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  },
+                )}
+              </ul>
+              {phone && charges.length > 3 && (
+                <button
+                  type="button"
+                  className="text-link min-h-11 text-sm"
+                  aria-expanded={allCharges}
+                  onClick={() => setAllCharges(!allCharges)}
+                >
+                  {allCharges
+                    ? "Show recent charges"
+                    : "All charges (" + charges.length + ")"}
+                </button>
+              )}
+            </>
           )}
           <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
             {corrected.paidDate ? (
@@ -290,7 +310,7 @@ export function PaymentDetails({
                   save.mutate({ ...corrected, paidDate: payment.nextDate! })
                 }
               >
-                Mark due date paid
+                {phone ? "Mark paid" : "Mark due date paid"}
               </button>
             )}
             <button
@@ -298,7 +318,7 @@ export function PaymentDetails({
               className="primary"
               onClick={() => setEditing(true)}
             >
-              Correct detection
+              {phone ? "Edit schedule" : "Correct detection"}
             </button>
           </div>
         </>
@@ -308,6 +328,41 @@ export function PaymentDetails({
           {save.error.message}
         </p>
       )}
+    </>
+  );
+  if (phone) {
+    const dismiss = () => {
+      if (save.isPending) return;
+      if (editing) setEditing(false);
+      else onClose();
+    };
+    return (
+      <Dialog.Root open onOpenChange={(open) => !open && dismiss()}>
+        <PhoneSheet
+          key={editing ? "edit" : "history"}
+          title={editing ? "Edit schedule" : payment.name}
+          closeLabel={
+            editing ? "Close schedule editor" : "Close payment details"
+          }
+          dismiss={dismiss}
+        >
+          <p className="mb-3 text-sm text-text-muted">
+            {editing ? payment.name + " · " : ""}
+            {payment.accountName}
+          </p>
+          {content}
+        </PhoneSheet>
+      </Dialog.Root>
+    );
+  }
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={payment.name}
+      description={payment.accountName}
+    >
+      {content}
     </Modal>
   );
 }

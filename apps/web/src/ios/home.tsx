@@ -52,7 +52,7 @@ function Shortcuts() {
         <span>
           <CalendarDays />
         </span>
-        Bills
+        Recurring
       </Link>
       <Link to="/budgets">
         <span>

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import {
   ChevronRight,
+  CalendarDays,
   ReceiptText,
   Repeat,
   Wallet,
@@ -13,9 +14,21 @@ import { api } from "@/lib/api";
 import {
   formatDate,
   formatMoney,
+  frequencyName,
   initials,
   monthName,
 } from "@/lib/format";
+import { RecurringCalendar } from "@/ios/recurring-calendar";
+import { TabHeading } from "@/ios/tab-heading";
+
+const phone = import.meta.env.MODE === "ios";
+const recurringViews = [
+  ["upcoming", "Upcoming"],
+  ["all", "All"],
+  ["subscription", "Subscriptions"],
+  ["bill", "Bills"],
+] as const;
+type RecurringView = (typeof recurringViews)[number][0];
 
 function dueLabel(date: string | null, now: string) {
   if (!date) return "Date unknown";
@@ -56,7 +69,11 @@ function PaymentRows({
                 {item.name}
               </span>
               <span className="block truncate text-[11.5px] text-text-muted">
-                {item.accountName !== item.name && item.accountName}
+                {phone
+                  ? item.source === "detected"
+                    ? frequencyName[item.frequency]
+                    : "Account payment"
+                  : item.accountName !== item.name && item.accountName}
                 {item.correction?.hidden
                   ? " · Hidden"
                   : !item.active
@@ -76,7 +93,9 @@ function PaymentRows({
                     dateTime={item.nextDate}
                     title={formatDate(item.nextDate)}
                   >
-                    {dueLabel(item.nextDate, now)}
+                    {phone
+                      ? formatDate(item.nextDate)
+                      : dueLabel(item.nextDate, now)}
                   </time>
                 ) : item.correction?.paidDate ? (
                   "Marked paid"
@@ -152,28 +171,151 @@ function PaymentGroup({
   );
 }
 
+function PhonePayments({
+  data,
+  view,
+  onSelect,
+}: {
+  data: PaymentsResponse;
+  view: RecurringView;
+  onSelect: (item: UpcomingPayment) => void;
+}) {
+  const [calendar, setCalendar] = useState(false);
+  const upcoming = view === "upcoming";
+  const all = view === "all";
+  const payments = data.payments.filter(
+    (item) =>
+      item.active &&
+      (upcoming || (all ? item.kind !== "unclassified" : item.kind === view)),
+  );
+  const dated = payments.filter(
+    (item) => item.nextDate && item.nextDate >= data.today,
+  );
+  const needsDate = payments.filter(
+    (item) => !item.nextDate || item.nextDate < data.today,
+  );
+  const rows = upcoming ? dated : payments;
+  const label = recurringViews.find(([key]) => key === view)![1];
+  const monthTotal =
+    view === "subscription" || view === "bill" ? data.remaining[view] : null;
+  return (
+    <>
+      {upcoming && (
+        <div className="grid gap-2">
+          <button
+            className="btn justify-self-start"
+            type="button"
+            aria-expanded={calendar}
+            onClick={() => setCalendar(!calendar)}
+          >
+            <CalendarDays size={17} aria-hidden />{" "}
+            {calendar ? "Hide calendar" : "Calendar"}
+          </button>
+          {calendar && (
+            <RecurringCalendar
+              data={data}
+              payments={data.payments.filter(
+                (item) =>
+                  item.active ||
+                  (item.correction?.paidDate && !item.correction.hidden),
+              )}
+              onSelect={onSelect}
+            />
+          )}
+        </div>
+      )}
+      <section className="panel overflow-hidden p-0" aria-label={label}>
+        <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle px-4 py-3">
+          <h2 className="text-base font-semibold">
+            {upcoming ? "Next payments" : all ? "Active recurring" : label}
+          </h2>
+          {monthTotal !== null && (
+            <p className="text-sm text-text-muted">
+              <strong className="text-text-primary">
+                {formatMoney(monthTotal, "USD")}
+              </strong>
+              {" remaining in " + monthName(data.today.slice(0, 7), true)}
+            </p>
+          )}
+        </header>
+        {rows.length ? (
+          <PaymentRows items={rows} now={data.today} onSelect={onSelect} />
+        ) : (
+          <p className="px-4 py-4 text-sm text-text-muted">
+            {upcoming ? "No upcoming payments." : "Nothing active here yet."}
+          </p>
+        )}
+      </section>
+      {upcoming && needsDate.length > 0 && (
+        <details className="panel overflow-hidden p-0">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            Check dates ({needsDate.length})
+          </summary>
+          <div className="border-t border-border-subtle">
+            <PaymentRows
+              items={needsDate}
+              now={data.today}
+              onSelect={onSelect}
+            />
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 export function RecurringRoute() {
   const { hash } = useLocation();
+  const [params, setParams] = useSearchParams();
   const result = useQuery({
     queryKey: ["recurring", "payments"],
     queryFn: () => api.get<PaymentsResponse>("/recurring/payments"),
   });
   const [selected, setSelected] = useState<UpcomingPayment | null>(null);
+  const view =
+    recurringViews.find(([key]) => key === params.get("view"))?.[0] ??
+    "upcoming";
   const data = result.data;
   const unclassified =
     data?.payments.filter(
       (item) => item.active && item.kind === "unclassified",
     ) ?? [];
-  const inactive = data?.payments.filter((item) => !item.active) ?? [];
+  const inactive =
+    data?.payments.filter(
+      (item) =>
+        !item.active && (!phone || view === "all" || view === item.kind),
+    ) ?? [];
 
   return (
     <div className="mx-auto max-w-6xl animate-[fadeIn_0.15s_ease]">
-      <header className="heading">
-        <h1>Bills &amp; subscriptions</h1>
-        <Link to="/cash-forecast" className="btn">
-          30-day cash forecast
-        </Link>
-      </header>
+      {phone ? (
+        <TabHeading title="Recurring" back />
+      ) : (
+        <header className="heading">
+          <h1>Bills &amp; subscriptions</h1>
+          <Link to="/cash-forecast" className="btn">
+            30-day cash forecast
+          </Link>
+        </header>
+      )}
+      {phone && (
+        <div
+          className="phone-segment recurring-views mb-4"
+          role="group"
+          aria-label="Recurring view"
+        >
+          {recurringViews.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setParams({ view: key }, { replace: true })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {result.isPending ? (
         <p role="status" className="panel text-sm text-text-muted">
           Loading recurring payments…
@@ -191,15 +333,19 @@ export function RecurringRoute() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <PaymentGroup kind="bill" data={data} onSelect={setSelected} />
-            <PaymentGroup
-              kind="subscription"
-              data={data}
-              onSelect={setSelected}
-            />
-          </div>
-          {unclassified.length > 0 && (
+          {phone ? (
+            <PhonePayments data={data} view={view} onSelect={setSelected} />
+          ) : (
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <PaymentGroup kind="bill" data={data} onSelect={setSelected} />
+              <PaymentGroup
+                kind="subscription"
+                data={data}
+                onSelect={setSelected}
+              />
+            </div>
+          )}
+          {unclassified.length > 0 && (!phone || view === "all") && (
             <section
               className="panel overflow-hidden p-0"
               aria-label="Needs classification"
@@ -232,38 +378,47 @@ export function RecurringRoute() {
               </div>
             </details>
           )}
-          {!!data.inflows.length && (
-            <details
-              id="recurring-income"
-              open={hash === "#recurring-income" || undefined}
-              className="panel overflow-hidden p-0"
+          {!!data.inflows.length &&
+            (!phone || view === "all" || hash === "#recurring-income") && (
+              <details
+                id="recurring-income"
+                open={hash === "#recurring-income" || undefined}
+                className="panel overflow-hidden p-0"
+              >
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium sm:px-5">
+                  Recurring income ({data.inflows.length})
+                </summary>
+                <ul className="divide-y divide-border-subtle border-t border-border-subtle">
+                  {data.inflows.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] sm:px-5"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Wallet
+                          size={15}
+                          className="shrink-0 text-text-muted"
+                          aria-hidden
+                        />
+                        <span className="truncate">{item.description}</span>
+                      </span>
+                      <span className="shrink-0 text-text-muted">
+                        {item.predictedNextDate
+                          ? formatDate(item.predictedNextDate)
+                          : "Date unknown"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          {phone && (
+            <Link
+              to="/cash-forecast"
+              className="text-link inline-flex min-h-11 items-center"
             >
-              <summary className="cursor-pointer px-4 py-3 text-sm font-medium sm:px-5">
-                Recurring income ({data.inflows.length})
-              </summary>
-              <ul className="divide-y divide-border-subtle border-t border-border-subtle">
-                {data.inflows.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] sm:px-5"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Wallet
-                        size={15}
-                        className="shrink-0 text-text-muted"
-                        aria-hidden
-                      />
-                      <span className="truncate">{item.description}</span>
-                    </span>
-                    <span className="shrink-0 text-text-muted">
-                      {item.predictedNextDate
-                        ? formatDate(item.predictedNextDate)
-                        : "Date unknown"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+              30-day cash forecast
+            </Link>
           )}
         </div>
       )}

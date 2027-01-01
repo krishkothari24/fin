@@ -73,7 +73,7 @@ export function NetWorthRoute() {
             </div>
             <section className="panel p-5">
               <h2>Current balances</h2>
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              <div className="mt-4 grid grid-cols-2 gap-2 max-[360px]:grid-cols-1">
                 {[false, true].map((d) => (
                   <button
                     key={String(d)}
@@ -85,7 +85,7 @@ export function NetWorthRoute() {
                     <div className="text-xs text-text-secondary-strong">{d ? "Liabilities" : "Assets"}</div>
                     <div
                       className={
-                        "mt-1 break-words text-base font-semibold tracking-tight sm:text-lg " +
+                        "mt-1 text-base font-semibold tracking-tight tabular-nums sm:text-lg " +
                         (d ? "text-alert" : "text-success")
                       }
                     >

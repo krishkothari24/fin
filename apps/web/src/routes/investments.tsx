@@ -2,6 +2,7 @@ import { PriceEditor } from "@/components/price-editor";
 import { useScenario } from "@/hooks/use-scenario";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, ChevronDown, FileUp, Sparkles, Plus, X } from "lucide-react";
 import { accountLabel } from "@/lib/account-label";
@@ -15,6 +16,7 @@ import { palette } from "@/lib/palette";
 import { useToast } from "@/hooks/use-toast";
 import { FormField } from "@/components/ui/form-field";
 import { Modal, ModalActions, ModalCancelButton } from "@/components/ui/dialog";
+import { PhoneSheet } from "@/ios/sheet";
 
 const phone = import.meta.env.MODE === "ios";
 const tabs = [
@@ -24,6 +26,53 @@ const tabs = [
   ["tax", "Tax review"],
   ["activity", "Activity"],
 ];
+const toolTabs = ["allocation", "tax"];
+
+function InvestmentNavigation({ tab, select }: { tab: string; select: (key: string) => void }) {
+  const [tools, setTools] = useState(false);
+  const choices = phone ? tabs.filter(([key]) => !toolTabs.includes(key)) : tabs;
+  const currentTool = tabs.find(([key]) => key === tab && toolTabs.includes(key))?.[1];
+  return (
+    <div className="investment-tabs mb-5 flex justify-between gap-1 border-b text-[12px] sm:justify-start sm:gap-5 sm:text-[13px]" role="group" aria-label="Investment view">
+      {choices.map(([key, label]) => (
+        <button
+          type="button"
+          key={key}
+          aria-pressed={tab === key}
+          className={phone ? undefined : "shrink-0 border-b-2 px-0.5 pb-3 font-medium " + (
+            tab === key ? "border-accent text-accent" : "border-transparent text-text-secondary hover:text-text-primary"
+          )}
+          onClick={() => select(key)}
+        >
+          {label}
+        </button>
+      ))}
+      {phone && (
+        <Dialog.Root open={tools} onOpenChange={setTools}>
+          <Dialog.Trigger type="button" data-active={!!currentTool}>
+            {currentTool ?? "Tools"}
+            <ChevronDown size={14} aria-hidden />
+          </Dialog.Trigger>
+          {tools && (
+            <PhoneSheet title="Investment tools" closeLabel="Close investment tools" dismiss={() => setTools(false)}>
+              <div className="panel investment-tools">
+                {tabs.filter(([key]) => toolTabs.includes(key)).map(([key, label]) => (
+                  <button key={key} type="button" aria-pressed={tab === key} onClick={() => {
+                    select(key);
+                    setTools(false);
+                  }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </PhoneSheet>
+          )}
+        </Dialog.Root>
+      )}
+    </div>
+  );
+}
+
 const tone = (v: string) =>
   Number(v) < 0 ? "text-danger" : Number(v) > 0 ? "text-success" : "text-text-secondary";
 const gain = (v: string) => (
@@ -1149,23 +1198,7 @@ export function InvestmentsRoute() {
         </div>
       </div>
       {r && tab === "holdings" && <Summary review={r} />}
-      <div className="investment-tabs mb-5 flex justify-between gap-1 border-b text-[12px] sm:justify-start sm:gap-5 sm:text-[13px]">
-        {tabs.map(([key, text]) => (
-          <button
-            key={key}
-            aria-pressed={tab === key}
-            className={
-              "shrink-0 border-b-2 px-0.5 pb-3 font-medium max-[355px]:text-[11px] " +
-              (tab === key
-                ? "border-accent text-accent"
-                : "border-transparent text-text-secondary hover:text-text-primary")
-            }
-            onClick={() => setParams({ tab: key })}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+      <InvestmentNavigation tab={tab} select={(key) => setParams({ tab: key })} />
       {tab === "ask" ? (
         <Chat scope="portfolio" />
       ) : isError ? (
