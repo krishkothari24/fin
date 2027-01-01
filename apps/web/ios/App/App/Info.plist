@@ -43,13 +43,6 @@
 	<string>$(FIN_SUBSCRIPTION)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock your personal Fin workspace.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to your Mac to sync bank activity into Fin on this iPhone.</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

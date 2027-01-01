@@ -1,3 +1,9 @@
 // Supply FIN_SUPABASE_REF and FIN_SUPABASE_KEY (the publishable key only).
 // A build with missing settings can open sample data but cannot open a personal database.
+// Turn this on only after Apple grants the managed PCC entitlement.
+FIN_PRIVATE_CLOUD = NO
 #include? "Connected.xcconfig"
+FIN_ENTITLEMENTS_NO = App/Release.entitlements
+FIN_ENTITLEMENTS_YES = App/PrivateCloud.entitlements
+FIN_CLOUD_FLAG_YES = FIN_APPLE_PCC
+CODE_SIGN_ENTITLEMENTS[config=Release] = $(FIN_ENTITLEMENTS_$(FIN_PRIVATE_CLOUD))

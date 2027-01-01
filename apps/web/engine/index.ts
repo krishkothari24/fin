@@ -1,5 +1,5 @@
 import {planner} from "./planning";
-import type { OnDeviceClassifier } from "@fin/shared";
+import type { AccountDto, OnDeviceClassifier } from "@fin/shared";
 import { PGlite } from "@electric-sql/pglite";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { PrismaClient } from "@prisma/client";
@@ -67,7 +67,7 @@ export async function start(bridge:DeviceBridge|null, classify?: OnDeviceClassif
   try {
     await pg.exec(schema+`
       CREATE TABLE device_sync(account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-        cursor_value text, history_through date);
+        cursor_value text, history_through date, saved_at timestamptz, feed_updated_at timestamptz);
     `);
     if(!bridge)await client.$transaction(seed,options);
     else{
@@ -98,19 +98,40 @@ export async function start(bridge:DeviceBridge|null, classify?: OnDeviceClassif
       return enqueue(async()=>{
         const run=(tx:DeviceDB)=>router(services(tx),uid,local,classify)(method,path,input);
         const value=method==="GET"||path==="/advisor"||path==="/investments/scenario"?await run(client):await write(run);
+        if (method==="GET" && path==="/accounts" && bridge && Array.isArray(value)) {
+          // Only project timestamps from completed, per-account commits. An
+          // interrupted refresh of a sibling account must not move this clock.
+          // Return epochs. WebKit can interpret an unzoned adapter timestamp
+          // as local time even though PostgreSQL already projected it to UTC.
+          const rows=await client.$queryRaw<{id:string;saved:number;feed:number|null}[]>`
+            SELECT account_id AS id,(extract(epoch from saved_at)*1000)::float8 AS saved,
+              (extract(epoch from feed_updated_at)*1000)::float8 AS feed
+            FROM device_sync WHERE saved_at IS NOT NULL`;
+          const updates=new Map(rows.map(r=>[r.id,r]));
+          for(const account of value as AccountDto[]) {
+            const update=updates.get(account.id);
+            if(update && account.source==="plaid"){
+              account.deviceSyncedAt=new Date(update.saved).toISOString();
+              account.feedUpdatedAt=update.feed===null?null:new Date(update.feed).toISOString();
+            }
+          }
+        }
         return value===undefined?undefined:JSON.parse(JSON.stringify(value));
       });
     },
-    async sync(){
+    async sync(onProgress){
       if(!bridge)throw new InputError("Open your personal workspace.");
       active();
       const remote=(await bridge.serviceStatus()).connected;
       const {accounts,issues=[]}:{accounts:unknown[];issues?:string[]}=remote?
         JSON.parse((await bridge.service({action:"accounts",payload:"{}"})).payload):await bridge.relayAccounts();
       const results:Awaited<ReturnType<Workspace["sync"]>>=issues.map(name=>({name,state:name.startsWith("Reconnect")?"reconnect":"error"}));
-      for(const account of accounts){
+      const pending=accounts.map(account=>remoteAccount.parse(account));
+      const total=pending.length;
+      let done=0;
+      onProgress?.(done,total);
+      const fetchAccount=async (a:typeof pending[number])=>{
         active();
-        const a=remoteAccount.parse(account);
         try{
           if(a.requireExisting) {
             const local=await enqueue(()=>client.account.findUnique({where:{id:a.id},include:{item:true}}));
@@ -134,6 +155,36 @@ export async function start(bridge:DeviceBridge|null, classify?: OnDeviceClassif
           if(["SESSION_EXPIRED","PAIRING_EXPIRED"].includes((e as {code?:string}).code??""))throw e;
           results.push({name:a.name,state:"error"});
         }
+        onProgress?.(++done,total);
+      };
+      // Start cards and checking first. Each institution gets one sequential
+      // stream. Different institutions may fetch in parallel, while all local
+      // writes, cursor advances and owner checks remain serialized above.
+      if(remote && pending.every(a=>a.requireExisting && a.connection)){
+        const priority=(a:typeof pending[number])=>a.type==="credit"?0:
+          a.type==="depository"?(a.subtype==="checking"?1:2):3;
+        pending.sort((a,b)=>priority(a)-priority(b));
+        const groups=new Map<string,typeof pending>();
+        for(const a of pending){
+          const id=a.connection!;
+          if(!groups.has(id))groups.set(id,[]);
+          groups.get(id)!.push(a);
+        }
+        const queue=[...groups.values()];
+        let fatal:unknown;
+        async function worker(){
+          while(!fatal && queue.length){
+            const group=queue.shift()!;
+            for(const a of group){
+              if(fatal)return;
+              try {await fetchAccount(a)} catch(error){fatal=error;return}
+            }
+          }
+        }
+        await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+        if(fatal) throw fatal;
+      } else {
+        for(const a of pending)await fetchAccount(a);
       }
       return results;
     },

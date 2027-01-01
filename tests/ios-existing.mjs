@@ -156,11 +156,12 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
         account_id: changed && g === grants[2] ? "different" : p.plaidAccountId,
         type: p.type,
         subtype: p.subtype,
-        balances: { iso_currency_code: "USD", current: 18 },
+        balances: { iso_currency_code: "USD", current: 18, available: 14.35 },
       }));
     if (path === "/item/get")
       return Response.json({
         item: { item_id: g.item, billed_products: [g.kind === "bank" ? "transactions" : "investments"] },
+        status: { transactions: { last_successful_update: "2026-12-28T03:00:00-05:00" } },
       });
     if (path === "/accounts/get") return Response.json({ accounts });
     if (path === "/transactions/sync") {
@@ -168,7 +169,8 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
       assert.equal(body.options.account_id, accounts[0].account_id);
       return Response.json({
         accounts,
-        added: [],
+        added: [{ account_id: pinId, transaction_id: "coffee-" + pinId, pending: true,
+          name: "Coffee", date: "2026-12-28", amount: 3.65, iso_currency_code: "USD" }],
         modified: [],
         removed: [],
         next_cursor: "next",
@@ -248,6 +250,15 @@ test("existing Items are all-or-nothing, read-only and isolated by session", asy
     const batch = await reply.json();
     assert.equal(batch.state, "ready");
     assert.equal(batch.account.id, id);
+    if (batch.transactions) {
+      assert.equal(batch.feedUpdatedAt, "2026-12-28T08:00:00.000Z");
+      assert.equal(batch.account.balance, "18");
+      assert.equal(batch.account.available, "14.35");
+      assert.equal(batch.transactions[0].pending, true);
+      assert.equal(batch.transactions[0].amount, "3.65");
+    } else {
+      assert.equal(batch.feedUpdatedAt, null);
+    }
     if (batch.holdings) {
       const [row] = batch.holdings;
       assert.equal(row.quantity, "0.00000001");

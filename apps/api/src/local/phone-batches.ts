@@ -93,7 +93,11 @@ export async function bankBatch(reader:TransactionReader,plaid:Pick<PlaidService
       const mapped = mapPlaidAccount(account.item.id, latestAccount);
       return {
         state: "ready" as const,
-        account: { id: account.id, name: account.name, type: account.type, balance: mapped?.currentBalance?.toString() ?? null },
+        account: {
+          id: account.id, name: account.name, type: account.type,
+          balance: mapped.currentBalance?.toString() ?? null,
+          available: mapped.availableBalance?.toString() ?? null,
+        },
         cursor: last.next_cursor,
         startingCursor: input.cursor ?? null,
         historyPending: last.transactions_update_status === "INITIAL_UPDATE_COMPLETE",

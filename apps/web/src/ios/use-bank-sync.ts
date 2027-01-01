@@ -19,6 +19,7 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
   const [account, setAccount] = useState<Status>();
   const [needsRestore, setNeedsRestore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [error, setError] = useState("");
   const [outcomes, setOutcomes] = useState<BankSyncOutcome[] | null>(null);
   const running = useRef(false);
@@ -52,6 +53,7 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
       if (!bridge || running.current) return;
       running.current = true;
       setBusy(true);
+      setProgress(undefined);
       setError("");
       try {
         if (action !== "sync") {
@@ -84,7 +86,16 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
           : [0, 1500, 3000, 6000]) {
           if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
           if (!mounted.current) return;
-          const results = await workspace.sync();
+          const results = await workspace.sync((done,total) => {
+            if (!mounted.current || !total) return;
+            setProgress({done,total});
+            if (done && done < total) {
+              // Bank activity can appear immediately, even if a brokerage is slow.
+              void client.invalidateQueries({
+                predicate: ({queryKey})=>["accounts","transactions","items","net-worth"].includes(String(queryKey[0])),
+              });
+            }
+          });
           if (!mounted.current) return;
           setOutcomes(results);
           await client.invalidateQueries();
@@ -123,6 +134,7 @@ export function useBankSync(workspace: Workspace, bridge: DeviceBridge | null) {
     account,
     needsRestore,
     busy,
+    progress,
     error,
     outcomes,
     route: undefined as AiRoute | undefined,

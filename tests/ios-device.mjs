@@ -5,7 +5,7 @@ import {mkdtempSync,readdirSync,readFileSync,rmSync,createReadStream,statSync} f
 import {tmpdir} from "node:os";
 import {join,resolve,extname} from "node:path";
 import {test} from "node:test";
-import {chromium} from "@playwright/test";
+import {chromium,webkit} from "@playwright/test";
 import {encryptCopy,decryptCopy} from "../apps/web/src/lib/phone-backup.ts";
 import { accountIdentity, accountLabel } from "../apps/web/src/lib/account-label.ts";
 
@@ -40,7 +40,8 @@ async function browserTest(t,code){
   await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
   t.after(()=>server.close());
   const url="http://127.0.0.1:"+server.address().port+"/";
-  const browser=await chromium.launch({channel:process.env.FIN_IOS_BROWSER||"chrome",headless:true});
+  const browser=process.env.FIN_IOS_BROWSER==="webkit" ? await webkit.launch({headless:true}) :
+    await chromium.launch({channel:process.env.FIN_IOS_BROWSER||"chrome",headless:true});
   t.after(()=>browser.close());
   async function open(width=390){
     const page=await browser.newPage({viewport:{width,height:width===690?320:width===440?956:844},isMobile:true,hasTouch:true,colorScheme:width===390?"dark":"light"});
@@ -117,7 +118,7 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
       const account={id:id(),type:"depository",name:"Bank",institution:"Fixture",metadata:JSON.stringify({days:30,createdAt:new Date().toISOString(),
         recurring:[{plaidStreamId:"stream-1",direction:"outflow",description:"Phone",frequency:"MONTHLY",status:"MATURE",transactionIds:["hold"],
           isActive:true,firstDate:day(90),lastDate:day(5),averageAmount:"15",lastAmount:"15",currency:"USD"}]})};
-      const batch={state:"ready",account:{...account,balance:"124.23"},startingCursor:null,cursor:"a",removed:[],historyPending:false,transactions:[{id:"hold",currency:"USD",amount:"3.01",name:"Cafe",date:day(1),pending:true}]};
+      const batch={state:"ready",account:{...account,balance:"124.23",available:"121.22"},feedUpdatedAt:"2026-12-27T17:00:00.000Z",startingCursor:null,cursor:"a",removed:[],historyPending:false,transactions:[{id:"hold",currency:"USD",amount:"3.01",name:"Cafe",date:day(1),pending:true}]};
       const investment={id:id(),type:"investment",name:"Brokerage",institution:"Fixture"};
       const loan={id:id(),type:"loan",name:"Student loan",metadata:JSON.stringify({balance:"123.45",
         liability:{kind:"student",minimumPaymentAmount:"25",aprPercentage:"4.75",nextPaymentDueDate:day(-6)}})};
@@ -168,8 +169,13 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
       check((await get("/transactions/merchant-rules")).length===1,"merchant rule saved");
       await post("/goals",{kind:"savings",name:"Rainy day",targetAmount:"1500",linkedAccountId:acc.id});
       check((await get("/goals")).length===1,"savings goal linked to local account");
-      const sync=await phone.sync();
+      const saves=[];
+      const sync=await phone.sync((done,total)=>saves.push([done,total]));
       check(sync.length===3&&sync.every(r=>r.state==="ready"),"initial bank, debt and investment sync "+JSON.stringify(sync));
+      check(saves.length===4&&saves.every(([n,total],i)=>n===i&&total===3),"incremental device updates");
+      const cash=(await get("/accounts")).find(a=>a.id===account.id);
+      check(cash.currentBalance==="124.23"&&cash.availableBalance==="121.22","current and available are independent");
+      check(cash.feedUpdatedAt===batch.feedUpdatedAt&&Math.abs(Date.parse(cash.deviceSyncedAt)-Date.now())<60000,"bank and phone timestamps");
       const holdings=await get("/investments/holdings");
       check(holdings.holdings[0].taxLots[0].basis==="82"&&holdings.holdings[0].gainLoss==="2","lot basis and gain");
       check((await get("/liabilities")).liabilities[0].kind==="student","linked debt detail");
@@ -179,6 +185,8 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
       const history=portfolio.history;
       portfolio.history=null;
       batch.transactions[0]={...batch.transactions[0],id:"posted",pending:false,pendingId:"hold"};
+      batch.account.available=null;
+      batch.feedUpdatedAt=null;
       batch.removed=["hold"];batch.startingCursor="a";batch.cursor="b";
       fail=true;
       const before=saved;
@@ -186,6 +194,8 @@ test("personal edits, retry, scoped planning, bank and investment sync, migratio
       fail=false;
       check((await get("/transactions?pending=true")).transactions.length===1,"projection rolls back failed sync");
       const posted=await phone.sync();
+      const settled=(await get("/accounts")).find(a=>a.id===account.id);
+      check(settled.availableBalance===null&&settled.feedUpdatedAt===null,"missing balance or feed time never shows an older value");
       check(posted[0].state==="ready"&&posted[1].state==="history","partial brokerage history identified");
       check((await get("/investments/transactions")).transactions.length===1,"partial history does not delete activity");
       check((await phone.sync())[0].state==="error","stale bank cursor rejected");
@@ -476,5 +486,91 @@ test("Ask Fin on iPhone validates on-device choices and keeps calculations in th
     assert(data.invalid.every(r=>r.engine==="Built-in" && r.plan.tool==="help"));
     assert.equal(data.scoped.engine,"Built-in");
     assert.notEqual(data.scoped.plan.tool,"income");
+  });
+});
+
+test("Pro Max Ask Fin sends scoped sample summaries and opens the cited report", async t => {
+  const live = process.env.FIN_ANSWER_CHECK === "1";
+  const temp = mkdtempSync(join(tmpdir(), "fin-qa-chat-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const probe = join(temp, "FinAnswerProbe");
+  if (live) execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5",
+    "apps/web/ios/App/App/FinQuestionModel.swift", "tests/FinAnswerProbe.swift", "-o", probe], {stdio:"pipe"});
+  await browserTest(t, async open => {
+    const page = await open(440);
+    const by = (role, name) => page.getByRole(role, { name, exact: true });
+    const turns = [];
+    await page.exposeFunction("answerSample", args => {
+      assert.equal(args.sample, true);
+      assert.equal(args.model, "device");
+      assert.equal(args.approved, false);
+      assert.equal(args.unlockID, undefined);
+      const input = JSON.parse(args.payload);
+      turns.push(input);
+      const text = live ? JSON.parse(execFileSync(probe, [], {
+        encoding:"utf8", input: JSON.stringify([input]), timeout: 45000
+      }).trim()) : "Compare the spending totals for the two periods in your report.";
+      if (live) t.diagnostic(input.question + " " + text);
+      return { model: "device", text };
+    });
+    // Supply only the Capacitor surface exposed by a locked, signed-out device.
+    // The web UI loads the same bundled database and fictional seed as the phone.
+    await page.addInitScript(() => {
+      window.CapacitorCustomPlatform = {name:"ios"};
+      const methods = ["loginStatus","askStatus","askAnswer","removeListener","interpretQuestion"]
+        .map(name=>({name,rtype:"promise"}));
+      window.Capacitor = {
+        PluginHeaders:[{ name:"FinLedger", methods:[...methods,{name:"addListener",rtype:"callback"}] }],
+        nativeCallback: () => "sample",
+        nativePromise: async (_, method, args) => {
+          if (method === "loginStatus") return {signedIn:false,apple:true};
+          if (method === "askStatus") return {status:"available",cloud:"available"};
+          if (method === "askAnswer") return window.answerSample(args);
+          if (method !== "removeListener" && method !== "interpretQuestion") throw new Error(method);
+        }
+      };
+    });
+    await page.reload();
+    await by("button","Continue with Apple").waitFor({timeout:6000});
+    assert(await by("button","Continue with Google").isVisible());
+    await by("button","Explore sample data").click();
+    await by("link","Ask Fin").click({timeout:15000});
+    const mode = by("combobox","Answer mode");
+    assert.equal(await mode.inputValue({timeout:6000}),"device");
+    assert.equal(await by("option","Apple Private Cloud").count(),0);
+    const submit = async (question) => {
+      await by("textbox","Question").fill(question);
+      await by("button","Send question").click();
+      await page.getByRole("log").getByText(question,{exact:true}).last().waitFor({timeout:48000});
+      const err=await page.getByRole("log").innerText();
+      assert(!err.includes("Retry"),err);
+    };
+    const original = "What changed most in my spending?";
+    await submit(original);
+    assert.match(turns[0].reports[0],/Posted cash flow · USD\n\d{4}-\d{2}-\d{2}/);
+    assert(!turns[0].previousExchange);
+    const snapshot = async title => {
+      if (process.env.FIN_IOS_SCREENSHOTS)
+        await page.screenshot({path:join(process.env.FIN_IOS_SCREENSHOTS, "440-"+title+".png")});
+    };
+    await snapshot("Ask");
+    await submit("What about last month?");
+    assert(turns[1].previousExchange.includes(original));
+    assert.notEqual(turns[1].reports[0],turns[0].reports[0]);
+    assert.equal(await page.getByText("Figures used",{exact:true}).count(),2);
+    if (live) {
+      await by("button","New chat").click();
+      await submit("How could I save an extra $200 per month?");
+      assert.equal(turns[2].previousExchange,undefined);
+      await snapshot("Saving");
+    }
+    assert.equal(await page.locator("main").evaluate(el=>el.scrollWidth-el.clientWidth),0);
+    const link=page.getByRole("log").getByRole("link",{name:"Monthly report"}).last();
+    const month=turns.at(-1).reports.find(r=>r.startsWith("Posted cash flow")).split("\n")[1].slice(0,7);
+    assert((await link.getAttribute("href")).includes("month="+month));
+    await link.click();
+    await page.getByRole("heading",{name:"Monthly report",exact:true}).first().waitFor({timeout:10000});
+    assert.equal(await page.getByLabel("Select month").inputValue({timeout:5000}),month);
+    await page.close();
   });
 });

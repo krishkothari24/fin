@@ -217,7 +217,7 @@ export function DeviceSettings({ tab }: { tab: string }) {
         <h2>Fin account</h2>
         <p className="break-all">{session?.user.email}</p>
         <p>Fin locks when you leave or after five minutes of inactivity.</p>
-        <p>Sign back in with the same Google account to see your history on this iPhone.</p>
+        <p>Sign back in with your original account to see your history on this iPhone.</p>
         <button className="btn" disabled={busy} onClick={signOut}>
           Lock Fin
         </button>

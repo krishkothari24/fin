@@ -6,6 +6,7 @@ import UIKit
 
 enum LoginFailure: Error {
     case configuration, cancelled, invalidCallback, invalidSession, unavailable, busy, secondFactor
+    case browser, apple, rejected, keychain, rateLimited, invalidResponse
 }
 
 struct FinLoginConfiguration {
@@ -37,6 +38,14 @@ struct FinLoginConfiguration {
     var callback: String { "\(scheme)://auth/finish" }
 }
 
+private func freshLoginChallenge() throws -> String {
+    var bytes = [UInt8](repeating: 0, count: 32)
+    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+        throw LoginFailure.unavailable
+    }
+    return bytes.map { String(format: "%02x", $0) }.joined()
+}
+
 // The verifier lives only for the duration of the system authentication sheet.
 // The custom URL contains a short-lived code. Access and refresh tokens come
 // from the HTTPS token exchange and never cross the Capacitor bridge.
@@ -45,12 +54,8 @@ struct GoogleAuthorization {
     let config: FinLoginConfiguration
 
     init(_ config: FinLoginConfiguration) throws {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            throw LoginFailure.unavailable
-        }
         self.config = config
-        verifier = Self.encode(Data(bytes))
+        verifier = try freshLoginChallenge()
     }
 
     private static func encode(_ data: Data) -> String {
@@ -79,13 +84,71 @@ struct GoogleAuthorization {
             throw LoginFailure.cancelled
         }
         let codes = items.filter { $0.name == "code" }
-        guard parts.fragment == nil, !items.contains(where: { $0.name == "error" }),
+        // An empty trailing # carries no data. Never accept credentials in a fragment.
+        guard (parts.fragment ?? "").isEmpty, !items.contains(where: { $0.name == "error" }),
               codes.count == 1, let value = codes.first?.value, !value.isEmpty, value.utf8.count <= 1024 else {
             throw LoginFailure.invalidCallback
         }
         return value
     }
 }
+
+#if FIN_APPLE_LOGIN
+// Apple receives the hash. Supabase independently verifies the signed token
+// against the original nonce. Neither credential crosses the web bridge.
+@MainActor
+private final class AppleAuthorization: NSObject, ASAuthorizationControllerDelegate,
+    ASAuthorizationControllerPresentationContextProviding {
+    private let window: UIWindow
+    private let controller: ASAuthorizationController
+    private var pending: CheckedContinuation<String, Error>?
+    let nonce: String
+
+    init(window: UIWindow) throws {
+        self.window = window
+        nonce = try freshLoginChallenge()
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.email]
+        request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+        controller = ASAuthorizationController(authorizationRequests: [request])
+        super.init()
+        controller.delegate = self
+        controller.presentationContextProvider = self
+    }
+
+    func token() async throws -> String {
+        try await withCheckedThrowingContinuation { callback in
+            pending = callback
+            controller.performRequests()
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { window }
+
+    private func finish(_ result: Result<String, Error>) {
+        let callback = pending
+        pending = nil
+        callback?.resume(with: result)
+    }
+
+    func cancel() {
+        controller.cancel()
+        finish(.failure(LoginFailure.cancelled))
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization auth: ASAuthorization) {
+        guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+              let data = credential.identityToken, let token = String(data: data, encoding: .utf8),
+              !token.isEmpty else { finish(.failure(LoginFailure.apple)); return }
+        finish(.success(token))
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+        finish(.failure(cancelled ? LoginFailure.cancelled : LoginFailure.apple))
+    }
+}
+#endif
 
 struct FinIdentity: Codable, Equatable {
     let owner: UUID
@@ -116,8 +179,11 @@ private struct SessionVault {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw LoginFailure.unavailable }
-        return try JSONDecoder().decode(FinCredentials.self, from: data)
+        guard status == errSecSuccess, let data = result as? Data else { throw LoginFailure.keychain }
+        guard let session = try? JSONDecoder().decode(FinCredentials.self, from: data) else {
+            throw LoginFailure.keychain
+        }
+        return session
     }
 
     func save(_ session: FinCredentials) throws {
@@ -128,14 +194,14 @@ private struct SessionVault {
         let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
             guard SecItemAdd(query.merging(attrs) { $1 } as CFDictionary, nil) == errSecSuccess else {
-                throw LoginFailure.unavailable
+                throw LoginFailure.keychain
             }
-        } else if status != errSecSuccess { throw LoginFailure.unavailable }
+        } else if status != errSecSuccess { throw LoginFailure.keychain }
     }
 
     func remove() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw LoginFailure.unavailable }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw LoginFailure.keychain }
     }
 }
 
@@ -154,10 +220,12 @@ private struct SupabaseToken: Decodable {
     let expires_in: Int
     let user: User
 
-    func checked(owner: UUID?) throws -> FinCredentials {
+    func checked(owner: UUID?, provider: String?) throws -> FinCredentials {
         guard !access_token.isEmpty, !refresh_token.isEmpty, expires_in > 0,
               !user.email.isEmpty, user.is_anonymous != true,
-              user.identities.contains(where: { $0.provider == "google" }),
+              user.identities.contains(where: {
+                  (provider == nil || $0.provider == provider) && ["google", "apple"].contains($0.provider)
+              }),
               owner == nil || owner == user.id else { throw LoginFailure.invalidSession }
         // Never silently bypass a second factor enrolled in the existing web app.
         if user.factors?.contains(where: { $0.status == "verified" }) == true {
@@ -174,12 +242,21 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
     private let config: FinLoginConfiguration
     private var vault: SessionVault { SessionVault(config: config) }
     private var browser: ASWebAuthenticationSession?
+    #if FIN_APPLE_LOGIN
+    private var apple: AppleAuthorization?
+    static let appleEnabled = true
+    #else
+    static let appleEnabled = false
+    #endif
     private var window: UIWindow?
     private var changing = false
     private var epoch = UUID()
     private var bankRoute: (owner: UUID, live: Bool)?
 
-    init(_ config: FinLoginConfiguration) { self.config = config }
+    init(_ config: FinLoginConfiguration) {
+        self.config = config
+        super.init()
+    }
 
     var signedIn: Bool { get throws { try vault.load() != nil } }
     var project: String { config.project }
@@ -199,13 +276,13 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
                 if let url { continuation.resume(returning: url) }
                 else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
                     continuation.resume(throwing: LoginFailure.cancelled)
-                } else { continuation.resume(throwing: LoginFailure.unavailable) }
+                } else { continuation.resume(throwing: LoginFailure.browser) }
             }
             // Do not sign the next person into the previous Google browser session.
             session.prefersEphemeralWebBrowserSession = true
             session.presentationContextProvider = self
             browser = session
-            if !session.start() { continuation.resume(throwing: LoginFailure.unavailable) }
+            if !session.start() { continuation.resume(throwing: LoginFailure.browser) }
         }
         return try flow.code(from: callback)
         #endif
@@ -226,33 +303,56 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
         settings.urlCache = nil
         settings.urlCredentialStorage = nil
         settings.httpShouldSetCookies = false
+        settings.waitsForConnectivity = true
         settings.timeoutIntervalForResource = 20
         // This delegate declines HTTP redirects, including for requests that carry credentials.
         let transport = URLSession(configuration: settings, delegate: BankRelay(), delegateQueue: nil)
         defer { transport.finishTasksAndInvalidate() }
         let (data, raw) = try await transport.data(for: request)
         guard let http = raw as? HTTPURLResponse, http.url == url, data.count < 512_000 else {
-            throw LoginFailure.unavailable
+            throw LoginFailure.invalidResponse
         }
         if [400, 401, 403].contains(http.statusCode) { throw LoginFailure.invalidSession }
-        guard (200..<300).contains(http.statusCode) else { throw LoginFailure.unavailable }
+        if http.statusCode == 429 { throw LoginFailure.rateLimited }
+        guard (200..<300).contains(http.statusCode) else { throw LoginFailure.rejected }
         return data
         #endif
     }
 
     private func exchange(grant: String, body: [String: String], owner: UUID? = nil) async throws -> FinCredentials {
         let data = try await post("token", query: URLQueryItem(name: "grant_type", value: grant), body: body)
-        return try JSONDecoder().decode(SupabaseToken.self, from: data).checked(owner: owner)
+        guard let token = try? JSONDecoder().decode(SupabaseToken.self, from: data) else {
+            throw LoginFailure.invalidResponse
+        }
+        let provider = grant == "pkce" ? "google" : body["provider"]
+        guard provider != nil || (grant == "refresh_token" && owner != nil) else { throw LoginFailure.invalidSession }
+        return try token.checked(owner: owner, provider: provider)
     }
 
-    func signIn(from window: UIWindow) async throws {
+    func signIn(from window: UIWindow, withApple: Bool) async throws {
         guard !changing, try !signedIn else { throw LoginFailure.busy }
         changing = true
         defer { changing = false }
         let version = epoch
-        let flow = try GoogleAuthorization(config)
-        let code = try await authorize(flow, from: window)
-        let session = try await exchange(grant: "pkce", body: ["auth_code": code, "code_verifier": flow.verifier])
+        let session: FinCredentials
+        if withApple {
+            #if FIN_APPLE_LOGIN
+            let flow = try AppleAuthorization(window: window)
+            apple = flow
+            defer { apple = nil }
+            let token = try await flow.token()
+            guard version == epoch else { throw LoginFailure.cancelled }
+            session = try await exchange(grant: "id_token",
+                                         body: ["provider": "apple", "id_token": token, "nonce": flow.nonce])
+            #else
+            throw LoginFailure.configuration
+            #endif
+        } else {
+            let flow = try GoogleAuthorization(config)
+            let code = try await authorize(flow, from: window)
+            guard version == epoch else { throw LoginFailure.cancelled }
+            session = try await exchange(grant: "pkce", body: ["auth_code": code, "code_verifier": flow.verifier])
+        }
         guard version == epoch else { throw LoginFailure.cancelled }
         try vault.save(session)
     }
@@ -353,6 +453,9 @@ final class FinLogin: NSObject, ASWebAuthenticationPresentationContextProviding 
         epoch = UUID()
         bankRoute = nil
         browser?.cancel()
+        #if FIN_APPLE_LOGIN
+        apple?.cancel()
+        #endif
         guard let saved else { return }
         // Always clear local credentials immediately, even when offline. Only
         // revoke this device's session so another device stays signed in.

@@ -11,7 +11,7 @@ const outcomeText: Record<BankSyncOutcome["state"], string> = {
   error: "Couldn’t refresh. Try again.",
 };
 
-function LastSaved({ value }: { value: string | null }) {
+export function LastSaved({ value }: { value: string | null }) {
   if (!value || !Number.isFinite(Date.parse(value))) return <span>Waiting for first update</span>;
   const date = new Date(value);
   return (
@@ -49,7 +49,8 @@ export function BankSyncPanel({ bank }: { bank: ReturnType<typeof useBankSync> }
   return (
     <>
       {bank.busy ? (
-        <p role="status">{bank.account?.realm === "sandbox" ? "Checking Plaid Sandbox…" : "Refreshing…"}</p>
+        <p role="status">{bank.account?.realm === "sandbox" ? "Checking Plaid Sandbox…" :
+          bank.progress ? `Checked ${bank.progress.done} of ${bank.progress.total} accounts` : "Refreshing…"}</p>
       ) : ready && bank.account?.realm === "sandbox" ? (
         <p role="status">{outcomeText.ready}</p>
       ) : null}
@@ -72,6 +73,9 @@ export function BankSyncPanel({ bank }: { bank: ReturnType<typeof useBankSync> }
       )}
       {!!banks?.length && (
         <section className="bank-updates">
+          {bank.account?.realm==="production" && <p className="mb-3 text-sm leading-relaxed">
+            Refresh checks Plaid for new activity. Open an account to see when Plaid last heard from the bank.
+          </p>}
           <h3>Last saved on this iPhone</h3>
           {savedTogether && <LastSaved value={firstUpdate} />}
           <ul>

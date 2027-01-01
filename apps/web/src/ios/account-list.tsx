@@ -13,6 +13,8 @@ import { PhoneSheet } from "./sheet";
 export function PhoneAccountLink({ account }: { account: AccountDto }) {
   const { name, mask } = accountIdentity(account.name, account.mask);
   const debt = account.type === "credit" || account.type === "loan";
+  const available = account.type === "depository" && account.deviceSyncedAt && account.availableBalance != null &&
+    account.availableBalance !== account.currentBalance ? formatMoney(account.availableBalance,account.currency) : null;
   const path = account.type === "investment" ? "/investments" : "/transactions";
   const balance =
     account.currentBalance == null
@@ -25,6 +27,7 @@ export function PhoneAccountLink({ account }: { account: AccountDto }) {
       <span className="account-name">
         {name}
         {mask && <span className="sr-only"> ending in {mask}</span>}
+        {available && <small className="available-cash">{available} available</small>}
         {account.isHidden && <small>Excluded from totals</small>}
       </span>
       <strong>

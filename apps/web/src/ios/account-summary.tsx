@@ -58,7 +58,7 @@ export function ConnectBankRow() {
       {!needsRestore && (linked || !account) && (
         <button type="button" className="refresh-bank" disabled={busy} onClick={() => void bank.sync()}>
           <RefreshCw size={16} className={busy ? "fin-spin" : undefined} aria-hidden />
-          {busy ? "Refreshing…" : failed ? "Retry" : "Refresh"}
+          {busy ? (bank.progress ? `Checking ${bank.progress.done}/${bank.progress.total}` : "Refreshing…") : failed ? "Retry" : "Refresh"}
         </button>
       )}
     </div>

@@ -10,8 +10,10 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "loginStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signInWithGoogle", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signInWithApple", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askAnswer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "interpretQuestion", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bank", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unlock", returnType: CAPPluginReturnPromise),
@@ -32,8 +34,12 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
     // Keep the authorization state and all access to the store on the main queue.
     private var store: LedgerStore?
     private var authentication: LAContext?
+    // One automatic prompt per actual foreground visit. Face ID, permission
+    // sheets, explicit lock and the idle timer must not rearm it.
+    private var automaticUnlockPending = true
     private var idleTimer: Timer?
     private var questionTask: Task<FinQuestionModel.Match?, Never>?
+    private var answerTask: Task<String, Error>?
 
     override func load() {
         let fm = FileManager.default
@@ -43,6 +49,10 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
             self, selector: #selector(didEnterBackground),
             name: UIScene.didEnterBackgroundNotification, object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(didBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil
+        )
     }
 
     @MainActor private func rejectLogin(_ call: CAPPluginCall, _ error: Error) {
@@ -50,27 +60,71 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         case LoginFailure.configuration:
             call.reject("This build is missing its Fin sign-in settings.", "CONFIGURATION")
         case LoginFailure.invalidSession:
-            call.reject("Sign in with Google again to open your accounts.", "SESSION_EXPIRED")
+            call.reject("Sign in again with your original account to open your history.", "SESSION_EXPIRED")
         case LoginFailure.cancelled:
             call.reject("Sign-in cancelled.", "CANCELLED")
         case LoginFailure.secondFactor:
             call.reject("This account needs a second factor. This build does not support it yet.", "MFA_REQUIRED")
         case LoginFailure.busy:
             call.reject("Finish the current sign-in first.", "BUSY")
+        case LoginFailure.browser:
+            call.reject("The Google sign-in window couldn’t finish. Reopen Fin and try again.", "BROWSER")
+        case LoginFailure.apple:
+            call.reject("Apple couldn’t finish signing in. Check your Apple Account in Settings and try again.", "APPLE_LOGIN")
+        case LoginFailure.invalidCallback:
+            call.reject("Google returned to Fin without a usable sign-in code. Try signing in again.", "CALLBACK")
+        case LoginFailure.keychain:
+            call.reject("Fin couldn’t access the iPhone Keychain. Unlock your phone and try again.", "KEYCHAIN")
+        case LoginFailure.rateLimited:
+            call.reject("Too many sign-in attempts. Wait a few minutes before trying again.", "RATE_LIMIT")
+        case LoginFailure.invalidResponse:
+            call.reject("Fin couldn’t verify the sign-in response. Please try again.", "AUTH_RESPONSE")
+        case LoginFailure.rejected:
+            call.reject("Fin’s sign-in service is unavailable. Try again shortly.", "AUTH_SERVICE")
+        case let problem as URLError:
+            let message: String
+            switch problem.code {
+            case .notConnectedToInternet, .dataNotAllowed:
+                message = "Fin can’t get online. Check Wi-Fi or allow cellular data for Fin."
+            case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost:
+                message = "This network can’t reach Fin’s sign-in service. Try Wi-Fi or cellular data."
+            case .timedOut, .networkConnectionLost:
+                message = "The sign-in connection was interrupted. Try again on a stable network."
+            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+                message = "Fin couldn’t verify the secure connection. Check the iPhone date and network."
+            default:
+                message = "Fin couldn’t connect to its sign-in service. Please try again."
+            }
+            call.reject(message, "AUTH_NETWORK")
         default:
-            call.reject("Couldn’t sign in. Check your internet connection and try again.", "UNAVAILABLE")
+            call.reject("Fin couldn’t finish signing in. Please try again.", "UNAVAILABLE")
         }
     }
 
     @objc func loginStatus(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let login = self.login else { self.rejectLogin(call, LoginFailure.configuration); return }
-            do { call.resolve(["signedIn": try login.signedIn]) }
+            do {
+                let signedIn = try login.signedIn
+                let automatic = signedIn && self.automaticUnlockPending &&
+                    UIApplication.shared.applicationState == .active &&
+                    self.authentication == nil && self.store == nil
+                call.resolve(["signedIn": signedIn, "automatic": automatic, "apple": FinLogin.appleEnabled])
+            }
             catch { self.rejectLogin(call, error) }
         }
     }
 
     @objc func signInWithGoogle(_ call: CAPPluginCall) {
+        signIn(call, withApple: false)
+    }
+
+    @objc func signInWithApple(_ call: CAPPluginCall) {
+        signIn(call, withApple: true)
+    }
+
+    private func signIn(_ call: CAPPluginCall, withApple: Bool) {
         Task { @MainActor in
             guard let login = self.login else { self.rejectLogin(call, LoginFailure.configuration); return }
             guard self.store == nil, self.authentication == nil,
@@ -79,7 +133,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             do {
-                try await login.signIn(from: window)
+                try await login.signIn(from: window, withApple: withApple)
                 // The system browser may deliver its callback just before iOS reactivates the scene.
                 for _ in 0..<30 where UIApplication.shared.applicationState == .inactive {
                     try await Task.sleep(nanoseconds: 100_000_000)
@@ -103,6 +157,11 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func unlock(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [self] in
+            let automatic = call.getBool("automatic") == true
+            if automatic && (!automaticUnlockPending || UIApplication.shared.applicationState != .active) {
+                call.reject("Unlock when Fin is active.", "CANCELLED")
+                return
+            }
             guard UIApplication.shared.applicationState == .active, authentication == nil, store == nil else {
                 call.reject("Try unlocking again when Fin is active.", "LOCKED")
                 return
@@ -111,13 +170,17 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.rejectLogin(call, LoginFailure.invalidSession)
                 return
             }
+            automaticUnlockPending = false
             let context = LAContext()
-            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            let policy: LAPolicy = automatic ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication
+            if automatic { context.localizedFallbackTitle = "" }
+            guard context.canEvaluatePolicy(policy, error: nil) else {
+                if automatic { call.reject("Unlock manually.", "CANCELLED"); return }
                 call.reject("Set an iPhone passcode to use the personal workspace.", "PASSCODE_REQUIRED")
                 return
             }
             authentication = context
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock your Fin workspace") {
+            context.evaluatePolicy(policy, localizedReason: "Unlock Fin to view your accounts") {
                 [weak self] success, _ in
                 Task { @MainActor in
                     guard let self, self.authentication === context else {
@@ -126,6 +189,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     defer { if self.authentication === context { self.authentication = nil } }
                     guard success else {
+                        if automatic { call.reject("Fin is locked.", "CANCELLED"); return }
                         call.reject("The workspace is locked. Try unlocking again.", "LOCKED")
                         return
                     }
@@ -166,7 +230,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func askStatus(_ call: CAPPluginCall) {
-        call.resolve(["status": FinQuestionModel.status.rawValue])
+        call.resolve(["status": FinQuestionModel.status.rawValue, "cloud": FinAnswerModel.cloudStatus])
     }
 
     @MainActor private func canInterpret(_ call: CAPPluginCall) -> Bool {
@@ -177,10 +241,55 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
         return (try? activeStore(call)) != nil
     }
 
-    // The model sees only the current question and scope. Locking cancels an in-flight turn.
+    @objc func askAnswer(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard canInterpret(call), questionTask == nil, answerTask == nil,
+                  let payload = call.getString("payload"), payload.utf8.count <= 20000,
+                  let input = try? JSONDecoder().decode(FinAnswerModel.Input.self, from: Data(payload.utf8)),
+                  let model = call.getString("model"), ["device","cloud"].contains(model) else {
+                call.reject("Unlock Fin and ask again.", "LOCKED")
+                return
+            }
+            let cloud = model == "cloud"
+            let consent = call.getBool("approved") == true
+            guard !cloud || (consent && call.getBool("sample") != true) else {
+                call.reject("Review the information before sending it to Apple.", "CONSENT")
+                return
+            }
+            let task = Task { try await FinAnswerModel.answer(input, cloud: cloud, consent: consent) }
+            answerTask = task
+            let deadline = Task {
+                try await Task.sleep(for: .seconds(cloud ? 55 : 35))
+                task.cancel()
+            }
+            defer { deadline.cancel(); answerTask = nil }
+            let result = await task.result
+            guard canInterpret(call) else { call.reject("Fin locked.", "LOCKED"); return }
+            guard !task.isCancelled else {
+                call.reject("That took too long. Try a shorter question.", "TIMEOUT")
+                return
+            }
+            switch result {
+            case .success(let answer):
+                call.resolve(["text": answer, "model": model, "cloud": FinAnswerModel.cloudStatus])
+            case .failure(FinAnswerModel.Failure.quota):
+                call.reject("Apple’s daily Private Cloud Compute limit is reached. Try On iPhone.", "QUOTA")
+            case .failure(FinAnswerModel.Failure.offline):
+                call.reject("Private Cloud Compute needs an internet connection. Try On iPhone.", "OFFLINE")
+            case .failure(FinAnswerModel.Failure.tooLong):
+                call.reject("Try a shorter question or a new chat.", "TOO_LONG")
+            case .failure(FinAnswerModel.Failure.declined):
+                call.reject("The model couldn’t answer that. Try asking about a specific report.", "DECLINED")
+            default:
+                call.reject("The model is unavailable. Try a built-in report.", "UNAVAILABLE")
+            }
+        }
+    }
+
+    // Classifying a report sees only the question and scope.
     @objc func interpretQuestion(_ call: CAPPluginCall) {
         Task { @MainActor in
-            guard canInterpret(call), questionTask == nil,
+            guard canInterpret(call), questionTask == nil, answerTask == nil,
                   let question = call.getString("question"),
                   let scope = call.getString("scope"), ["finance", "portfolio"].contains(scope) else {
                 call.resolve()
@@ -255,7 +364,14 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @MainActor
     @objc private func didEnterBackground(_ notification: Notification) {
+        automaticUnlockPending = true
         clearSession()
+    }
+
+    @MainActor
+    @objc private func didBecomeActive(_ notification: Notification) {
+        guard automaticUnlockPending, store == nil, authentication == nil else { return }
+        notifyListeners("foreground", data: [:])
     }
 
     @objc func readWorkspace(_ call: CAPPluginCall) {
@@ -374,6 +490,7 @@ final class LedgerPlugin: CAPPlugin, CAPBridgedPlugin {
     @MainActor
     private func clearSession() {
         questionTask?.cancel()
+        answerTask?.cancel()
         unlockID = nil
         owner = nil
         link?.cancel()

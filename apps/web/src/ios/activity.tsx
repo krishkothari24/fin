@@ -15,12 +15,35 @@ import {
 import { PLAID_PRIMARY_CATEGORIES, transactionReports, type TransactionReport } from "@fin/shared";
 import { MerchantRules } from "@/components/transactions/merchant-rules";
 import { categoryLabel } from "@/lib/categories";
-import { currentDay, formatDate, money } from "@/lib/format";
+import { currentDay, formatDate, formatMoney, money } from "@/lib/format";
 import { useAccounts, useSpending, useTransactions } from "@/lib/queries";
 import { activityDate } from "./activity-date";
 import { ActivityRow } from "./activity-row";
 import { PhoneSheet } from "./sheet";
 import { TabHeading } from "./tab-heading";
+import { LastSaved } from "./bank-sync";
+import type { AccountDto } from "@fin/shared";
+
+function AccountActivity({ account }: { account: AccountDto }) {
+  const credit = account.type === "credit";
+  const capitalOne = /\bcapital\s*one\b/i.test(account.institutionName ?? "");
+  const available = account.deviceSyncedAt && account.availableBalance != null &&
+    (credit || account.currentBalance !== account.availableBalance);
+  return <section className="panel grid gap-2 p-3.5 text-sm" aria-label="Bank activity details">
+    <div className="flex flex-wrap justify-between gap-3">
+      <div>{credit ? "Card balance" : "Current balance"}
+        <strong className="block text-lg">{account.currentBalance == null ? "—" : formatMoney(account.currentBalance, account.currency)}</strong>
+      </div>
+      {available && <div className="text-right">{credit ? "Available credit" : "Available"}
+        <strong className="block text-lg text-accent">{formatMoney(account.availableBalance!,account.currency)}</strong>
+      </div>}
+    </div>
+    {account.feedUpdatedAt && <p>Bank feed · <LastSaved value={account.feedUpdatedAt}/></p>}
+    {account.deviceSyncedAt && <p>Saved on iPhone · <LastSaved value={account.deviceSyncedAt}/></p>}
+    {capitalOne && <p>Capital One shares purchases with Plaid after they post.</p>}
+    {!capitalOne && available && !credit && <p>Holds can change available cash before a purchase appears here.</p>}
+  </section>;
+}
 
 const pageSize = 25;
 const reports: Record<TransactionReport, string> = {
@@ -227,6 +250,8 @@ export default function Activity() {
           </Link>
         </TabHeading>
       )}
+      {!report && !id && selectedAccount?.source==="plaid" && ["depository","credit"].includes(selectedAccount.type) &&
+        <AccountActivity account={selectedAccount} />}
       {report && (
         <div className="panel activity-report">
           <span>

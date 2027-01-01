@@ -78,7 +78,7 @@ export class ExistingPlaid {
     return (await this.call<{ accounts: AccountBase[] }>("accounts/get", token)).accounts;
   }
   async verify(grant: Grant) {
-    const { item } = await this.call<ItemGetResponse>("item/get", grant.token);
+    const { item, status } = await this.call<ItemGetResponse>("item/get", grant.token);
     requireOk(item.item_id === grant.item, 409);
     const product = grant.kind === "bank" ? "transactions" : "investments";
     requireOk((item.billed_products as string[]).includes(product), 412);
@@ -86,7 +86,12 @@ export class ExistingPlaid {
     requireOk(!item.error, 409);
     const rows = await this.getAccounts(grant.token);
     checkPinnedAccounts(grant.pins, rows);
-    return rows;
+    // This is the last successful pull from the institution. A phone sync
+    // alone must never advance it. Reuse the Item verification already made.
+    const updated = status?.[product]?.last_successful_update;
+    const feedUpdatedAt = updated && Number.isFinite(Date.parse(updated))
+      ? new Date(updated).toISOString() : null;
+    return { rows, feedUpdatedAt };
   }
   transactionsSync(token: string, cursor?: string, accountId?: string) {
     requireOk(accountId);
@@ -185,7 +190,7 @@ export async function readBatch(plaid: ExistingPlaid, grant: Grant, id: string, 
   try {
     const verified = await plaid.verify(grant);
     if (verified === "reconnect") return { state: "reconnect" };
-    const selected = verified.find((a) => a.account_id === pin.plaidAccountId);
+    const selected = verified.rows.find((a) => a.account_id === pin.plaidAccountId);
     requireOk(selected);
     const account = { ...pin, name: selected.name, item: { id: grant.id } };
     if (grant.kind === "brokerage") {
@@ -197,9 +202,10 @@ export async function readBatch(plaid: ExistingPlaid, grant: Grant, id: string, 
         { through: cursor ?? undefined },
         check,
       );
-      return investmentNumbers(response);
+      return { ...investmentNumbers(response), feedUpdatedAt: verified.feedUpdatedAt };
     }
-    return await bankBatch(new TransactionReader(plaid), plaid, grant.token, account, { cursor }, check);
+    const batch = await bankBatch(new TransactionReader(plaid), plaid, grant.token, account, { cursor }, check);
+    return { ...batch, feedUpdatedAt: verified.feedUpdatedAt };
   } catch (error) {
     if (plaidCode(error) === "ITEM_LOGIN_REQUIRED") return { state: "reconnect" };
     if (plaidCode(error) === "PRODUCT_NOT_READY") return { state: "preparing" };

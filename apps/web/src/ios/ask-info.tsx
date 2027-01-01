@@ -1,8 +1,9 @@
 import type { ModelStatus } from "./ledger";
+import type { CloudStatus } from "./ask-context";
 
 const availability: Record<ModelStatus, string> = {
   available:
-    "Apple Intelligence can match everyday wording to a Fin report. It sees only the current question and whether you’re in portfolio chat. Choose Built-in only to turn it off for this chat.",
+    "On iPhone writes an answer using your question, relevant financial summaries and the last exchange. Merchant summaries stay on this iPhone. Quick reports uses Apple Intelligence only to select a report.",
   disabled:
     "Turn on Apple Intelligence in iPhone Settings to help Fin understand more ways of asking a question.",
   preparing: "Apple Intelligence is still getting ready. Fin will use it once the model is available.",
@@ -10,12 +11,18 @@ const availability: Record<ModelStatus, string> = {
   unavailable: "Apple Intelligence is currently unavailable on this iPhone.",
 };
 
-export function AskInfo({ status }: { status: ModelStatus }) {
+export function AskInfo({ status, cloud }: { status: ModelStatus; cloud?: CloudStatus }) {
   return (
     <div className="grid gap-3 text-[14px] leading-relaxed">
-      <p>Fin calculates amounts from your records on this iPhone. Built-in answers work offline.</p>
+      <p>Fin calculates figures on this iPhone. Built-in answers work offline without AI.</p>
       <p>{availability[status]}</p>
-      <p>Check the report and dates if an answer looks off. Fin only saves questions you pin.</p>
+      {cloud && cloud !== "off" && (
+        <p>
+          Apple Private Cloud Compute is optional. You review the exact question, selected figures and any
+          previous exchange before each send. You can cancel without sharing.
+        </p>
+      )}
+      <p>AI can make mistakes. Check the dates and figures. Fin saves only the questions you pin.</p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { ChatScope } from "@fin/shared";
 import type { DeviceBridge, Workspace } from "./contract";
+import type { AnswerMode, CloudStatus, GeneratedAnswer } from "./ask-context";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
 export type BankSyncOutcome = Awaited<ReturnType<Workspace["sync"]>>[number];
@@ -11,10 +12,12 @@ export interface Unlock {
 type Scope = Pick<Unlock, "unlockID">;
 export type ModelStatus = "available" | "unsupported" | "disabled" | "preparing" | "unavailable";
 interface FinLedger {
-  askStatus(): Promise<{ status: ModelStatus }>;
+  askStatus(): Promise<{ status: ModelStatus; cloud?: CloudStatus }>;
+  askAnswer(input: { payload:string; model:AnswerMode; approved:boolean } & (Scope | {sample:true})): Promise<GeneratedAnswer>;
   interpretQuestion(input: { question: string; scope: ChatScope } & (Scope | { sample: true })): Promise<unknown>;
-  loginStatus(): Promise<{ signedIn: boolean }>;
+  loginStatus(): Promise<{ signedIn: boolean; automatic?: boolean; apple?: boolean }>;
   signInWithGoogle(): Promise<void>;
+  signInWithApple(): Promise<void>;
   signOut(scope?: Scope): Promise<void>;
   readWorkspace(scope: Scope): ReturnType<DeviceBridge["readWorkspace"]>;
   commitWorkspace(
@@ -24,13 +27,13 @@ interface FinLedger {
   resetWorkspace(scope: Scope): Promise<void>;
   printReport(): Promise<void>;
   shareFile(input: { name: string; content: string }): Promise<void>;
-  unlock(): Promise<Unlock>;
+  unlock(input?: { automatic: boolean }): Promise<Unlock>;
   lock(scope: Scope): Promise<void>;
   bank(
     input: Scope & { action: string; payload: string },
   ): Promise<{ payload: string }>;
   addListener(
-    event: "locked",
+    event: "locked" | "foreground",
     listener: () => void,
   ): Promise<PluginListenerHandle>;
 }

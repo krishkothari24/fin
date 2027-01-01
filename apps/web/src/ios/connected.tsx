@@ -105,11 +105,11 @@ export function Connected() {
 }
 
 export function Assistant() {
-  const { questionModel } = useContext(DeviceContext)!;
+  const { questionModel, cloudStatus } = useContext(DeviceContext)!;
   return (
     <section className="panel grid gap-3 p-4">
-      <h2>On this iPhone</h2>
-      <AskInfo status={questionModel} />
+      <h2>How Ask Fin works</h2>
+      <AskInfo status={questionModel} cloud={cloudStatus} />
       <Link className="text-link" to="/ask">
         Ask Fin
       </Link>

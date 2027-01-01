@@ -14,7 +14,7 @@ export interface Workspace {
   close():void;
   allowPlanning(mode?:FrontierModel):AiRoute|undefined;
   request(method:string,path:string,input:unknown):Promise<unknown>;
-  sync():Promise<{name:string;state:"ready"|"history"|"error"|"preparing"|"reconnect"}[]>;
+  sync(onProgress?:(done:number,total:number)=>void):Promise<{name:string;state:"ready"|"history"|"error"|"preparing"|"reconnect"}[]>;
   backup():Promise<string>;
   replace(payload:string):Promise<void>;
 }

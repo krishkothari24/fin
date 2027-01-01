@@ -3,7 +3,7 @@ import { useMemory } from "@/hooks/use-memory";
 import { useAuth } from "@/hooks/use-auth";
 import { MemoryDialog, PinQuestion } from "@/components/advisor-memory";
 import { ResultSteps } from "@/components/advisor-result";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams, useLocation } from "react-router";
 import {
   ArrowUp,
@@ -19,6 +19,10 @@ import type { ChatScope, ChatAnswer, AiMode } from "@fin/shared";
 import { api } from "@/lib/api";
 import { Modal } from "@/components/ui/dialog";
 import { AskInfo } from "@/ios/ask-info";
+import { DeviceContext } from "@/ios/context";
+import { prepareAnswer, reportMonth, type AnswerInput, type AnswerMode } from "@/ios/ask-context";
+import { currentDay } from "@/lib/format";
+import { AskReview, ModelResult, type ModelTurn } from "@/ios/ask-review";
 
 const prompts = {
   finance: [
@@ -54,7 +58,13 @@ function phonePrompts(portfolio: boolean, assist: boolean) {
   ];
 }
 
-type Turn = { question: string; assist?: boolean; result?: ChatAnswer; error?: string };
+type Turn = {
+  question: string;
+  assist?: boolean;
+  result?: ChatAnswer;
+  error?: string;
+  modelTurn?: ModelTurn;
+};
 export function AskRoute({ scope = "finance" }: { scope?: ChatScope }) {
   const portfolio = scope === "portfolio";
   const [params] = useSearchParams();
@@ -80,11 +90,19 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
   const { session } = useAuth();
   const memory = useMemory();
   const device = useAiDevice();
+  const ios = useContext(DeviceContext);
   const phone = !!device.questionModel;
   const [showInfo, setShowInfo] = useState(false);
-  const [builtInOnly, setBuiltInOnly] = useState(false);
+  const [review, setReview] = useState<AnswerInput>();
+  const [selectedAnswer, setAnswer] = useState<AnswerMode | "reports" | "built-in">();
+  const inFlight = useRef(false);
   const canAssist = device.questionModel === "available" && !device.phoneRoute;
-  const assist = canAssist && !builtInOnly;
+  const cloudReady = ios?.cloudStatus === "available" || ios?.cloudStatus === "nearLimit";
+  const mode =
+    !canAssist && (selectedAnswer === "device" || selectedAnswer === "reports")
+      ? "built-in"
+      : (selectedAnswer ?? (canAssist ? "device" : "built-in"));
+  const assist = canAssist && mode === "reports";
   const config = device.phoneRoute ? { ...device.phoneRoute, shareMetrics: false } : device.status;
   const [selected, select] = useState<AiMode | null>(null);
   const modes: AiMode[] =
@@ -111,8 +129,52 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
     else if (latest.current)
       area.scrollTop += latest.current.getBoundingClientRect().top - area.getBoundingClientRect().top - 16;
   }, [turns, busy]);
+  async function askModel(text: string, source: AnswerMode, approved?: AnswerInput) {
+    if (!ios || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setReview(undefined);
+    const q = text.trim();
+    setQuestion("");
+    try {
+      const previous = turns.at(-1)?.modelTurn;
+      const day = currentDay();
+      const input =
+        approved ??
+        (await prepareAnswer(
+          ios.workspace,
+          q,
+          scope,
+          source,
+          previous
+            ? {
+                question: previous.input.question,
+                answer: previous.reply.text,
+                model: previous.reply.model,
+                month: previous.month,
+              }
+            : undefined,
+          day,
+        ));
+      if (source === "cloud" && !approved) {
+        setReview(input);
+        return;
+      }
+      const reply = await ios.generate(input, source, !!approved);
+      if (reply.model !== source || !reply.text?.trim()) throw Error("Fin couldn’t verify this answer.");
+      const month = reportMonth(q, day, input.previousExchange ? previous?.month : undefined);
+      setTurns((prev) => [...prev.slice(-39), { question: q, modelTurn: { input, reply, month } }]);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : "Couldn’t finish the answer. Try a built-in report.";
+      setTurns((prev) => [...prev.slice(-39), { question: q, error }]);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
   async function ask(text: string) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || review || inFlight.current) return;
+    if (ios && (mode === "device" || mode === "cloud")) return askModel(text, mode);
     const next = { question: text.trim(), assist };
     setQuestion("");
     setBusy(true);
@@ -151,6 +213,17 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
       className="ask-chat panel mx-auto flex min-h-[460px] w-full max-w-[850px] flex-col max-lg:max-h-[calc(100dvh-210px)]"
       style={phone ? undefined : { height: portfolio ? "calc(100dvh - 225px)" : "calc(100dvh - 165px)" }}
     >
+      {review && (
+        <AskReview
+          input={review}
+          nearLimit={ios?.cloudStatus === "nearLimit"}
+          close={() => {
+            setQuestion(review.question);
+            setReview(undefined);
+          }}
+          send={(input) => void askModel(input.question, "cloud", input)}
+        />
+      )}
       {editing && (
         <MemoryDialog
           patch={Object.keys(editing).length ? editing : undefined}
@@ -195,7 +268,24 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
               </div>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
-              {(phone ? phonePrompts(portfolio, assist) : prompts[scope]).map((t) => (
+              {(phone && (mode === "device" || mode === "cloud")
+                ? portfolio
+                  ? [
+                      "What are the biggest risks in my current mix?",
+                      "Explain my gains separately from deposits.",
+                      "Which holdings drive my exposure?",
+                      "What should I check before rebalancing?",
+                    ]
+                  : [
+                      "What changed most in my spending?",
+                      "How could I save an extra $200 per month?",
+                      "Why is my available cash different from my balance?",
+                      "Which costs should I look into first?",
+                    ]
+                : phone
+                  ? phonePrompts(portfolio, assist)
+                  : prompts[scope]
+              ).map((t) => (
                 <button
                   className="row rounded-xl border bg-track p-3 text-left hover:border-accent/50"
                   key={t}
@@ -208,7 +298,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             </div>
           </div>
         ) : (
-          turns.map(({ question: q, result: r, error, assist: requested }, i) => (
+          turns.map(({ question: q, result: r, error, assist: requested, modelTurn }, i) => (
             <div
               className="mb-5 grid min-w-0 grid-cols-1 gap-4 scroll-mt-4"
               key={i}
@@ -217,6 +307,14 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
               <div className="max-w-[85%] whitespace-pre-wrap justify-self-end rounded-2xl rounded-br-sm bg-accent/15 px-4 py-3 text-[14px] break-words">
                 {q}
               </div>
+              {modelTurn && (
+                <>
+                  <ModelResult turn={modelTurn} />
+                  <div className="flex items-center">
+                    <PinQuestion scope={scope} question={q} />
+                  </div>
+                </>
+              )}
               {r && (
                 <div className="min-w-0 max-w-[680px]">
                   <ResultSteps result={r} requested={requested} />
@@ -241,10 +339,17 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
         {busy ? (
           <p className="muted inline-flex items-center gap-2">
             <LoaderCircle className="animate-spin" size={15} />
-            {session?.user.localTrial ? "Working on your answer on this Mac…" : "Checking your records…"}
+            {session?.user.localTrial
+              ? "Working on your answer on this Mac…"
+              : mode === "device"
+                ? "Thinking on your iPhone…"
+                : mode === "cloud"
+                  ? "Preparing your answer…"
+                  : "Checking your records…"}
           </p>
         ) : (
-          last && (
+          last &&
+          turns.at(-1)?.result && (
             <div className="flex flex-wrap gap-2">
               {last.followUps.map((t) => (
                 <button key={t} className="text-link rounded-full border px-3 py-1.5" onClick={() => ask(t)}>
@@ -257,15 +362,21 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
       </div>
       <div className="border-t px-3 pb-3 pt-2 sm:px-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-          {canAssist ? (
+          {canAssist || cloudReady || mode === "cloud" ? (
             <select
-              aria-label="Question interpretation for this chat"
+              aria-label="Answer mode"
               className="min-h-9 max-w-[62%] rounded-lg border bg-bg px-2 text-[13px] font-medium"
-              value={builtInOnly ? "built-in" : "auto"}
+              value={mode}
               disabled={busy}
-              onChange={(e) => setBuiltInOnly(e.target.value === "built-in")}
+              onChange={(e) => setAnswer(e.target.value as typeof mode)}
             >
-              <option value="auto">Apple Intelligence</option>
+              {canAssist && <option value="device">On iPhone</option>}
+              {(cloudReady || mode === "cloud") && (
+                <option value="cloud" disabled={!cloudReady}>
+                  Apple Private Cloud
+                </option>
+              )}
+              {canAssist && <option value="reports">Quick reports</option>}
               <option value="built-in">Built-in only</option>
             </select>
           ) : phone && !route ? (
@@ -302,7 +413,7 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
                 How it works
               </button>
               <Modal open={showInfo} onOpenChange={setShowInfo} title="How Ask Fin works">
-                <AskInfo status={device.questionModel} />
+                <AskInfo status={device.questionModel} cloud={ios?.cloudStatus} />
               </Modal>
             </>
           ) : (
@@ -311,6 +422,12 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
             </Link>
           )}
         </div>
+        {ios?.cloudStatus === "limit" && (
+          <p className="mb-2 text-sm">Apple’s daily cloud limit has been reached. Choose a local mode.</p>
+        )}
+        {mode === "cloud" && cloudReady && (
+          <p className="mb-2 text-sm">Review each request before it goes to Apple.</p>
+        )}
         {route && (
           <p className="mb-2 text-[12px] text-text-muted">
             {choice === "auto" ? "Some questions go to OpenAI." : "Eligible questions go to OpenAI."}
@@ -352,7 +469,11 @@ export function Chat({ scope, initial = "" }: { scope: ChatScope; initial?: stri
                     : "Ask about a merchant, date, time or amount…"
             }
           />
-          <button className="primary !p-2" disabled={!question.trim() || busy} aria-label="Send question">
+          <button
+            className="primary !p-2"
+            disabled={!question.trim() || busy || (mode === "cloud" && !cloudReady)}
+            aria-label={mode === "cloud" ? "Review question" : "Send question"}
+          >
             <ArrowUp size={17} />
           </button>
         </form>

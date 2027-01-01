@@ -11,7 +11,8 @@ const ID=z.string().min(1).max(512).refine(id=>!/^(:|import:|history:|device:)/.
 const date=z.iso.date();
 const optional=z.string().nullish();
 const day=(str?:string|null)=>str?new Date(str):null;
-const account=z.object({id:z.uuid(),name:z.string().trim().min(1),balance:decimal.nullish()});
+const account=z.object({id:z.uuid(),name:z.string().trim().min(1),balance:decimal.nullish(),available:decimal.nullish()});
+const feedUpdatedAt=z.iso.datetime().nullish();
 export const remoteAccount=z.object({
   id:z.uuid(),name:z.string().trim().min(1),type:z.enum(["depository","credit","investment","loan"]),
   institution:optional,subtype:optional,mask:optional,metadata:optional,connection:z.uuid().optional(),requireExisting:z.boolean().optional()
@@ -24,7 +25,7 @@ const entry=z.object({
 });
 const bank=z.object({
   account:account.extend({type:z.enum(["depository","credit"])}),cursor:z.string().min(1).max(2048),
-  startingCursor:optional,historyPending:z.boolean(),removed:z.array(ID),transactions:z.array(entry)
+  startingCursor:optional,historyPending:z.boolean(),removed:z.array(ID),transactions:z.array(entry),feedUpdatedAt
 });
 const security=z.object({id:ID,name:optional,tickerSymbol:optional,type:optional,currency:optional,
   closePrice:decimal.nullish(),isCashEquivalent:z.boolean()});
@@ -35,7 +36,7 @@ const position=z.object({
 });
 const trade=z.object({id:ID,accountId:z.uuid(),security:security.nullish(),type:z.string(),subtype:optional,
   quantity:decimal.nullish(),amount:decimal.nullish(),price:decimal.nullish(),fees:decimal.nullish(),date,name:z.string(),currency:optional});
-const investment=z.object({account:account.extend({currency:z.literal("USD")}),holdings:z.array(position),
+const investment=z.object({account:account.extend({currency:z.literal("USD")}),holdings:z.array(position),feedUpdatedAt,
   history:z.object({start:date,end:date,transactions:z.array(trade)}).nullish()});
 const details=z.object({
   balance:decimal.nullish(),createdAt:z.iso.datetime().optional(),days:z.number().int().nullish(),
@@ -48,7 +49,7 @@ const details=z.object({
 });
 function assert(ok:unknown):asserts ok { if(!ok)throw Error("Invalid account update."); }
 
-async function saveAccount(tx:DeviceDB,a:Remote,balance:string|null,partial:boolean,manual=false) {
+async function saveAccount(tx:DeviceDB,a:Remote,balance:string|null,partial:boolean,manual=false,availableBalance?:string|null) {
   const meta=details.parse(JSON.parse(a.metadata??"{}"));
   const found=await tx.account.findUnique({where:{id:a.id},include:{item:true}});
   if(a.requireExisting)assert(found && found.itemId===a.connection && found.subtype===(a.subtype??null));
@@ -64,8 +65,8 @@ async function saveAccount(tx:DeviceDB,a:Remote,balance:string|null,partial:bool
     await tx.plaidItem.create({data:{...state,source,userId:PERSONAL_ID,institutionName:a.institution??(manual?"On my iPhone":"Linked account"),
       plaidItemId:"device:"+a.id,accessTokenCiphertext:"",transactionsDaysRequested:meta.days,createdAt:meta.createdAt}});
   await tx.account.upsert({where:{id:a.id},create:{id:a.id,name:a.name,mask:a.mask,type:a.type,itemId:item.id,
-    subtype:a.subtype??(manual?"checking":null),currentBalance:balance,plaidAccountId:"device:"+a.id},
-    update:{currentBalance:balance,mask:a.mask??undefined,subtype:a.subtype??undefined}});
+    subtype:a.subtype??(manual?"checking":null),currentBalance:balance,availableBalance,plaidAccountId:"device:"+a.id},
+    update:{currentBalance:balance,availableBalance,mask:a.mask??undefined,subtype:a.subtype??undefined}});
   if(balance!=null) {
     const key={accountId:a.id,date:new Date(today())};
     await tx.balanceSnapshot.upsert({where:{accountId_date:key},create:{...key,current:balance},update:{current:balance}});
@@ -91,7 +92,7 @@ async function applyBank(tx:DeviceDB,a:Remote,raw:unknown,cursor:string|null){
   const b=bank.parse(raw);
   assert(b.account.id===a.id && b.account.type===a.type && (b.startingCursor??null)===cursor);
   assert(new Set(b.transactions.map(t=>t.id)).size===b.transactions.length);
-  await saveAccount(tx,a,b.account.balance??null,b.historyPending);
+  await saveAccount(tx,a,b.account.balance??null,b.historyPending,false,b.account.available??null);
   const removed=new Set(b.removed);
   const posted=new Set(b.transactions.map(t=>t.id));
   for(const t of b.transactions){
@@ -116,8 +117,10 @@ async function applyBank(tx:DeviceDB,a:Remote,raw:unknown,cursor:string|null){
     assert(count===rows.length);
   }
   if(removed.size)await tx.transaction.deleteMany({where:{accountId:a.id,plaidTransactionId:{in:b.removed}}});
-  await tx.$executeRaw`INSERT INTO device_sync(account_id,cursor_value) VALUES (${a.id}::uuid,${b.cursor})
-    ON CONFLICT(account_id) DO UPDATE SET cursor_value=excluded.cursor_value`;
+  await tx.$executeRaw`INSERT INTO device_sync(account_id,cursor_value,saved_at,feed_updated_at)
+    VALUES (${a.id}::uuid,${b.cursor},now(),${b.feedUpdatedAt??null}::timestamptz)
+    ON CONFLICT(account_id) DO UPDATE SET cursor_value=excluded.cursor_value,
+      saved_at=excluded.saved_at,feed_updated_at=excluded.feed_updated_at`;
   return b.historyPending?"history":"ready";
 }
 
@@ -149,8 +152,10 @@ async function applyInvestment(tx:DeviceDB,a:Remote,raw:unknown,previous:string|
     await saveActivity(tx,[a.id],start,end,entries.map(r=>({accountId:a.id,securityId:r.security?ids.get(r.security.id)!:null,
       plaidInvestmentTransactionId:r.id,date:new Date(r.date),type:r.type,subtype:r.subtype??null,name:r.name,quantity:r.quantity??null,
       amount:r.amount??null,price:r.price??null,fees:r.fees??null,currency:r.currency??null})));
-    await tx.$executeRaw`INSERT INTO device_sync(account_id,history_through) VALUES(${a.id}::uuid,${end}::date)
-      ON CONFLICT(account_id) DO UPDATE SET history_through=excluded.history_through`;
+    await tx.$executeRaw`INSERT INTO device_sync(account_id,history_through,saved_at,feed_updated_at)
+      VALUES(${a.id}::uuid,${end}::date,now(),${b.feedUpdatedAt??null}::timestamptz)
+      ON CONFLICT(account_id) DO UPDATE SET history_through=excluded.history_through,
+        saved_at=excluded.saved_at,feed_updated_at=excluded.feed_updated_at`;
   }
   return b.history?"ready":"history";
 }

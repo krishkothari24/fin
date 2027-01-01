@@ -2,18 +2,21 @@ import { ArrowRight, LoaderCircle, ScanFace, LockKeyhole } from "lucide-react";
 import { GoogleIcon } from "@/components/google-icon";
 import { FinBrand } from "./brand";
 import harbor from "./assets/harbor.png";
+// Apple's hosted button artwork, bundled locally so launch makes no third-party requests.
+import appleButton from "./assets/continue-with-apple.png";
 
 type Props = {
   native: boolean;
+  apple?: boolean;
   signedIn?: boolean;
   busy: string;
   error: string;
-  open: (mode: "google" | "unlock" | "sample") => Promise<void>;
+  open: (mode: "google" | "apple" | "unlock" | "sample") => Promise<void>;
   signOut: () => Promise<void>;
   retry: () => void;
 };
 
-export function Welcome({ native, signedIn, busy, error, open, signOut, retry }: Props) {
+export function Welcome({ native, signedIn, apple, busy, error, open, signOut, retry }: Props) {
   const checking = native && signedIn === undefined;
   const sample = busy === "Opening sample data…";
   return (
@@ -37,7 +40,7 @@ export function Welcome({ native, signedIn, busy, error, open, signOut, retry }:
             {signedIn
               ? "Unlock with Face ID or your passcode."
               : native
-                ? "Sign in to get started or restore a backup."
+                ? "Sign in to get started. To restore a backup, use your original account."
                 : "Try Fin with sample accounts."}
           </p>
         </section>
@@ -58,6 +61,21 @@ export function Welcome({ native, signedIn, busy, error, open, signOut, retry }:
                 Opening Fin…
               </div>
             ))}
+          {native && signedIn === false && apple && (
+            <button
+              className="fin-key fin-apple"
+              type="button"
+              disabled={!!busy}
+              onClick={() => void open("apple")}
+              aria-label="Continue with Apple"
+            >
+              {busy.includes("Apple") ? (
+                <LoaderCircle className="fin-spin" aria-hidden />
+              ) : (
+                <img src={appleButton} alt="" width="320" height="54" />
+              )}
+            </button>
+          )}
           {native && signedIn === false && (
             <button
               className="fin-key fin-google"
@@ -65,7 +83,7 @@ export function Welcome({ native, signedIn, busy, error, open, signOut, retry }:
               type="button"
               onClick={() => void open("google")}
             >
-              {busy && !sample ? <LoaderCircle className="fin-spin" aria-hidden /> : <GoogleIcon />}
+              {busy.includes("Google") ? <LoaderCircle className="fin-spin" aria-hidden /> : <GoogleIcon />}
               Continue with Google
             </button>
           )}

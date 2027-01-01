@@ -270,8 +270,21 @@ textarea {
   background: var(--fin-ink);
   color: #fff;
 }
+.fin-key.fin-apple {
+  padding: 0;
+  margin-bottom: 6px;
+  color: white;
+  background: black;
+  border-radius: 28px;
+}
+.fin-apple img {
+  width: min(320px, 100%);
+  height: auto;
+}
 .fin-google {
-  background: #191b1e;
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #747775;
   border-radius: 28px;
   font-family: system-ui, sans-serif;
   letter-spacing: normal;

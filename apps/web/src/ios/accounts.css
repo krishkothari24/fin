@@ -150,6 +150,11 @@
   color: var(--color-alert);
   margin-top: 4px;
 }
+.account-name .available-cash {
+  color: var(--color-accent);
+  font-size: 0.84rem;
+  font-weight: 570;
+}
 .account-link strong {
   font-size: 0.96rem;
   font-weight: 630;

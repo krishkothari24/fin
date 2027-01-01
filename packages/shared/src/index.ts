@@ -28,6 +28,10 @@ export interface AccountDto {
   subtype: string | null;
   currentBalance: string | null;
   availableBalance: string | null;
+  /** Latest account commit on this device, independent of the provider's update time. */
+  deviceSyncedAt?: string;
+  /** Plaid's last successful fetch for this product. May be unavailable. */
+  feedUpdatedAt?: string | null;
   currency: string | null;
   isHidden: boolean;
   institutionName: string | null;

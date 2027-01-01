@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Welcome } from "./welcome";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import Fin from "@/App";
 import { ledger, personalBridge, workspaceError, type Unlock } from "./ledger";
 import type { Workspace, DeviceBridge } from "./contract";
 import { DeviceContext } from "./context";
+import type { AnswerInput, AnswerMode } from "./ask-context";
 
 type Session = { workspace: Workspace; bridge: DeviceBridge|null; identity?: Unlock; client: QueryClient };
 
@@ -18,15 +19,24 @@ function DeviceWorkspace({ session, signOutAccount }: { session:Session; signOut
   const availability = useQuery({
     queryKey: ["ask-fin", "availability"],
     enabled: Capacitor.getPlatform() === "ios",
-    queryFn: async () => (await ledger.askStatus()).status,
+    queryFn: () => ledger.askStatus(),
     staleTime: 0,
   });
-  const questionModel = availability.data ?? "unavailable";
+  const questionModel = availability.data?.status ?? "unavailable";
+  const cloudStatus = session.identity ? availability.data?.cloud ?? "off" : "off";
+  async function generate(input: AnswerInput,model: AnswerMode,approved: boolean) {
+    const access=session.identity ? {unlockID:session.identity.unlockID} : {sample:true as const};
+    try {
+      return await ledger.askAnswer({...access,payload:JSON.stringify(input),model,approved});
+    } finally {
+      if (model==="cloud") void availability.refetch();
+    }
+  }
   const erase=async()=>{
     if(!session.identity)throw Error("Unlock your accounts first.");
     await ledger.resetWorkspace({unlockID:session.identity.unlockID});
   };
-  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,questionModel,bank,signOutAccount,erase}}>
+  return <DeviceContext.Provider value={{workspace:session.workspace,personal:!!session.identity,questionModel,cloudStatus,generate,bank,signOutAccount,erase}}>
     <ToastProvider><Fin /></ToastProvider>
   </DeviceContext.Provider>;
 }
@@ -38,6 +48,7 @@ export function App() {
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
   const [signedIn,setSignedIn]=useState<boolean>();
+  const [apple,setApple]=useState(false);
   const native=Capacitor.getPlatform()==="ios";
   const clear=useCallback(()=>{
     generation.current++;
@@ -52,16 +63,34 @@ export function App() {
     const current=generation.current;
     try {
       const result=await ledger.loginStatus();
-      if(current===generation.current)setSignedIn(result.signedIn);
+      if(current===generation.current){
+        setSignedIn(result.signedIn);
+        setApple(result.apple === true);
+        return result;
+      }
     } catch(e) {
       if(current===generation.current){setSignedIn(undefined);setError(workspaceError(e));}
     }
   },[]);
+  // Only a cold start or a genuine return from the background may prompt.
+  // An explicit lock, timeout, failed login or cancel stays on the lock screen.
+  const enter=useEffectEvent(async()=>{
+    if(busy || active.current)return;
+    const current=generation.current;
+    const status=await checkLogin();
+    if(status?.signedIn && status.automatic && current===generation.current && !active.current)
+      void open("unlock",true);
+  });
   useEffect(()=>{
     if(!native)return;
-    const initialCheck=window.setTimeout(()=>void checkLogin(),0);
+    const initialCheck=window.setTimeout(()=>void enter(),0);
     const listener=ledger.addListener("locked",()=>{clear();void checkLogin()});
-    return ()=>{window.clearTimeout(initialCheck);void listener.then(l=>l.remove())};
+    const foreground=ledger.addListener("foreground",()=>void enter());
+    return ()=>{
+      window.clearTimeout(initialCheck);
+      void listener.then(l=>l.remove());
+      void foreground.then(l=>l.remove());
+    };
   },[native,clear,checkLogin]);
 
   useEffect(()=>{
@@ -81,20 +110,21 @@ export function App() {
     };
   },[session,clear]);
 
-  async function open(mode:"google"|"unlock"|"sample"){
-    if(busy)return;
+  async function open(mode:"google"|"apple"|"unlock"|"sample",automatic=false){
+    if(busy||active.current)return;
     const current=++generation.current;
-    setBusy(mode==="google"?"Signing in…":mode==="sample"?"Opening sample data…":"Opening Fin…");
+    setBusy(mode==="google"?"Signing in with Google…":mode==="apple"?"Signing in with Apple…":mode==="sample"?"Opening sample data…":"Opening Fin…");
     setError("");
     let identity:Unlock|undefined;
     try{
-      if(mode==="google"){
-        await ledger.signInWithGoogle();
+      if(mode==="google" || mode==="apple"){
+        if(mode==="apple") await ledger.signInWithApple();
+        else await ledger.signInWithGoogle();
         if(generation.current!==current)return;
         setSignedIn(true);
         setBusy("Unlocking…");
       }
-      if(mode!=="sample")identity=await ledger.unlock();
+      if(mode!=="sample")identity=await ledger.unlock({automatic});
       const {start}=await import("fin-device");
       if(generation.current!==current)return;
       const bridge=identity?personalBridge(identity):null;
@@ -137,7 +167,7 @@ export function App() {
       clear();
       setSignedIn(false);
       // Drop the WebView's in-memory navigation, pending UI callbacks and
-      // finance engine before another Google account can open this app.
+      // finance engine before another account can open this app.
       window.location.reload();
     }catch(e){
       setBusy("");
@@ -155,6 +185,6 @@ export function App() {
       </AuthContext.Provider>
     </QueryClientProvider>;
   }
-  return <Welcome native={native} signedIn={signedIn} busy={busy} error={error}
+  return <Welcome native={native} apple={apple} signedIn={signedIn} busy={busy} error={error}
     open={open} signOut={signOutAccount} retry={()=>{setError("");void checkLogin()}}/>;
 }
