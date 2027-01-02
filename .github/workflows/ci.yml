@@ -30,4 +30,11 @@ jobs:
           sudo apt-get install -y postgresql-16 postgresql-client-16
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
           pnpm exec playwright install --with-deps chromium
+      - name: Build the iPhone bundle
+        run: pnpm --filter @fin/web build:ios
+      - name: Verify iPhone flows and Ask Fin reports
+        env:
+          FIN_IOS_BROWSER: chromium
+          FIN_TEST_PG_BIN: /usr/lib/postgresql/16/bin
+        run: node --test tests/ios-answers.mjs tests/ios-device.mjs
       - run: pnpm test:local
